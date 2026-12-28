@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ชงไปบ่นไป — เกมบริหารร้านกาแฟในซอย</title>
+<meta name="description" content="เปิดร้านกาแฟในตึกแถวเก่า ต่อห้อง ผสมสูตรแปลก ฟังลูกค้าบ่น แล้วเก็บเงินซื้อตึกให้ได้ เล่นฟรีบนมือถือ">
+<meta name="theme-color" content="#3b2338">
+<meta property="og:title" content="ชงไปบ่นไป"><meta property="og:description" content="เกมบริหารร้านกาแฟในซอย ที่ลูกค้าทุกคนมีเรื่องจะบ่น">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e9743a'/%3E%3Cpath d='M22 14h2a4 4 0 010 8h-2' fill='none' stroke='%23fff3da' stroke-width='2.4'/%3E%3Cpath d='M7 10h16v10a6 6 0 01-6 6h-4a6 6 0 01-6-6z' fill='%23fff3da'/%3E%3Ccircle cx='12' cy='17' r='1.4' fill='%233b2338'/%3E%3Ccircle cx='18' cy='17' r='1.4' fill='%233b2338'/%3E%3Cpath d='M12.5 21.5q2.5-2 5 0' fill='none' stroke='%233b2338' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Kodchasan:wght@600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="world" aria-label="ภาพตึกร้านกาแฟ แตะลูกค้าเพื่อยิ้มให้ แตะแก้วเปล่าเพื่อเก็บโต๊ะ แตะห้องเพื่ออัปเกรด"></canvas>
+<header id="hud" hidden>
+  <div class="row">
+    <button class="slip" id="money" data-open="money" aria-label="บัญชีร้าน"><i data-i="coin"></i><b id="m-v">0</b></button>
+    <span class="grow"></span>
+    <div class="slip seg"><button id="pause" aria-label="หยุดหรือเดินเวลา"></button><button id="speed" aria-label="เปลี่ยนความเร็ว">1x</button></div>
+    <button class="slip ico" data-open="book" aria-label="สมุดลูกค้าประจำและตำนาน"><i data-i="book"></i></button>
+    <button class="slip ico" data-open="settings" aria-label="ตั้งค่า"><i data-i="gear"></i></button>
+  </div>
+  <div class="row two">
+    <button class="tag" data-open="feed" aria-label="คะแนนร้านและชื่อเสียง"><i data-i="star"></i><b id="r-v">3.4</b><span class="sep"></span><i data-i="horn"></i><b id="f-v">8</b></button>
+    <div class="tag day"><span id="d-v"></span><div class="bar"><i id="d-b"></i></div></div>
+    <button class="tag ico" id="fit" aria-label="ดูทั้งตึก"><i data-i="fit"></i></button>
+  </div>
+  <button id="goal"><i data-i="flag"></i><span><em id="g-t"></em><span class="bar"><i id="g-b"></i></span></span><b id="g-r"></b></button>
+</header>
+<nav id="nav" hidden>
+  <button data-open="build"><i data-i="hammer"></i>ต่อเติม</button>
+  <button data-open="menu"><i data-i="cup"></i>เมนู</button>
+  <button data-open="team"><i data-i="team"></i>ทีมงาน<u id="n-team" hidden></u></button>
+  <button data-open="feed"><i data-i="chat"></i>เสียงบ่น<u id="n-feed" hidden></u></button>
+</nav>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="veil" hidden></div>
+<section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1" hidden>
+  <div class="awning" aria-hidden="true"></div>
+  <div class="sh-head"><h2 id="sh-t"></h2><span id="sh-m"></span><button id="sh-x" aria-label="ปิด"><i data-i="x"></i></button></div>
+  <div id="sh-b"></div>
+</section>
+<main id="title">
+  <div class="logo"><p>ร้านกาแฟในซอยขมชื่น</p><h1><span>ชงไป</span><span>บ่นไป</span></h1></div>
+  <form id="start">
+    <label for="shop">ชื่อร้านบนป้าย</label>
+    <div class="inp"><input id="shop" maxlength="20" autocomplete="off" enterkeyhint="go"><button type="button" id="dice">สุ่มชื่อ</button></div>
+    <button class="big" id="go">เปิดร้านเลย</button>
+    <button type="button" class="ghost" id="cont" hidden></button>
+  </form>
+</main>
+<noscript>เกมนี้ต้องเปิด JavaScript</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
