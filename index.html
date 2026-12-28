@@ -27,7 +27,7 @@
     <div class="tag day"><span id="d-v"></span><div class="bar"><i id="d-b"></i></div></div>
     <button class="tag ico" id="fit" aria-label="ดูทั้งตึก"><i data-i="fit"></i></button>
   </div>
-  <button id="goal"><i data-i="flag"></i><span><em id="g-t"></em><span class="bar"><i id="g-b"></i></span></span><b id="g-r"></b></button>
+  <div class="row goalrow"><button id="goal"><i data-i="flag"></i><span><em id="g-t"></em><span class="bar"><i id="g-b"></i></span></span><b id="g-r"></b></button><button class="tag ico" data-open="save" aria-label="เซฟเกม"><i data-i="save"></i></button></div>
 </header>
 <nav id="nav" hidden>
   <button data-open="build"><i data-i="hammer"></i>ต่อเติม</button>
@@ -49,6 +49,7 @@
     <div class="inp"><input id="shop" maxlength="20" autocomplete="off" enterkeyhint="go"><button type="button" id="dice">สุ่มชื่อ</button></div>
     <button class="big" id="go">เปิดร้านเลย</button>
     <button type="button" class="ghost" id="cont" hidden></button>
+    <button type="button" class="link" id="code">มีรหัสเซฟจากเครื่องอื่น</button>
   </form>
 </main>
 <noscript>เกมนี้ต้องเปิด JavaScript</noscript>

@@ -1,7 +1,7 @@
 import { SHOP_NAMES, RECIPES, TYPES, REGS } from './data.js';
 import { Sim, newState, pick } from './sim.js';
 import { View } from './view.js';
-import { UI } from './ui.js';
+import { UI, hm } from './ui.js';
 import { clearCache } from './art.js';
 import { sfx, wake, hush, opt } from './sound.js';
 
@@ -17,10 +17,10 @@ function demoState() { // ร้านตัวอย่างที่วิ่
 const app = {
   playing: false, paused: false, speed: 1,
   start(state, fresh) {
-    this.sim = new Sim(state); this.sim.out.length = 0; this.playing = true; this.paused = false; this.speed = 1;
+    this.sim = new Sim(state); this.sim.out.length = 0; this.ui.q.length = 0; this.playing = true; this.paused = false; this.speed = 1;
     $('#title').hidden = true; $('#hud').hidden = $('#nav').hidden = false; this.view.bottom = 88; this.view.fx = []; this.view.floors = state.floors; this.view.home(); this.ui.controls(); this.ui.seenPost = state.feed[0]?.id || 0; this.save(); if (fresh) this.ui.queue('how');
   },
-  save() { if (this.playing && !this.sim.s.over) localStorage.setItem(KEY, JSON.stringify(this.sim.s)); },
+  save() { if (!this.playing || this.sim.s.over) return false; try { localStorage.setItem(KEY, JSON.stringify(this.sim.snapshot())); return true; } catch { return false; } },
   reset() { localStorage.removeItem(KEY); this.playing = false; location.reload(); },
   flush() { // ส่งเหตุการณ์จากซิมไปหน้าจอ
     const { ui, view } = this;
@@ -55,7 +55,8 @@ app.sim = new Sim(demoState()); app.view = new View($('#world'), (x, y) => app.t
 document.fonts?.ready.then(clearCache); document.fonts?.load('700 20px Kodchasan', 'กา').then(clearCache).catch(() => {});
 
 const saved = load(KEY); $('#shop').value = pick(SHOP_NAMES);
-if (saved?.v === 1) { const c = $('#cont'); c.hidden = false; c.textContent = `เล่นต่อ: ${saved.shop} วันที่ ${saved.day}`; c.className = 'big'; $('#go').className = 'ghost'; $('#go').textContent = 'เปิดร้านใหม่'; $('#start').insertBefore(c, $('#start').firstChild); c.onclick = () => { wake(); sfx('bell'); app.start(saved); }; }
+if (saved?.v === 1) { const c = $('#cont'); c.hidden = false; c.textContent = `เล่นต่อ: ${saved.shop}\nวันที่ ${saved.day}${saved.run && !saved.run.night ? ` เวลา ${hm(saved.clock)} น.` : ''}`; c.className = 'big'; $('#go').className = 'ghost'; $('#go').textContent = 'เปิดร้านใหม่'; $('#start').insertBefore(c, $('#start').firstChild); c.onclick = () => { wake(); sfx('bell'); app.start(saved); }; }
+$('#code').onclick = () => { wake(); sfx('tap'); app.ui.open('load'); };
 $('#dice').onclick = () => { const i = $('#shop'); let n; do n = pick(SHOP_NAMES); while (n === i.value); i.value = n; };
 let sureNew = false;
 $('#start').onsubmit = e => { e.preventDefault(); if (saved && !sureNew) { sureNew = true; $('#go').textContent = 'แตะอีกครั้ง ร้านเดิมจะหายไป'; return; } wake(); sfx('bell'); document.activeElement?.blur(); app.start(newState($('#shop').value.trim() || 'ชงไปบ่นไป'), true); };
@@ -63,7 +64,7 @@ const toggle = () => { app.paused = !app.paused; app.ui.controls(); sfx('tap'); 
 $('#pause').onclick = toggle; $('#speed').onclick = () => { app.speed = { 1: 2, 2: 4, 4: 1 }[app.speed]; app.paused = false; app.ui.controls(); sfx('tap'); }; $('#fit').onclick = () => { app.view.fit(); sfx('tap'); };
 addEventListener('keydown', e => { if (e.code === 'Space' && app.playing && !app.ui.busy && !['BUTTON', 'INPUT'].includes(e.target.tagName)) { e.preventDefault(); toggle(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) app.save(); hush(document.hidden); });
-addEventListener('pagehide', () => app.save());
+addEventListener('pagehide', () => app.save()); setInterval(() => app.save(), 10000);
 
 let last = performance.now();
 function frame(now) {

@@ -3,10 +3,13 @@ import { GEO, RECIPES, BASES, ADDS, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES,
 import { menuCap, staffCap, season, dow, mastery, priceOf, rentOf, upkeep, wages, researchCost, vibe, perk } from './sim.js';
 import { portrait, cupURL, roomURL, C } from './art.js';
 import { sfx, opt, music } from './sound.js';
+import { encode, decode } from './save.js';
 
 const $ = q => document.querySelector(q), N = n => Math.round(n).toLocaleString('th-TH'), esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const S = (d, x = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
+export const hm = h => { const m = Math.floor(Math.min(h, CLOSE) * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const ICON = {
+  save: S('<path d="M5 4h11l3 3v13H5z" fill="#a9d3a3"/><path d="M8.500 4v5h6V4M8 20v-6.500h8V20"/>'),
   coin: S('<circle cx="12" cy="12" r="9.5" fill="#f0b43c" stroke="#a86a00"/><path d="M9.5 7.5h3.6a2.2 2.2 0 010 4.4H9.5zm0 4.4h4.2a2.3 2.3 0 010 4.6H9.5zM11.6 6v12" stroke="#7a4b00" stroke-width="1.8"/>'),
   book: S('<path d="M4 5.5C7 4 10 4.300 12 6c2-1.700 5-2 8-.5v13c-3-1.500-6-1.200-8 .5-2-1.700-5-2-8-.5zM12 6v13" fill="#f3a0ae"/>'), gear: S('<circle cx="12" cy="12" r="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>'),
   star: S('<path d="M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z" fill="#f0b43c" stroke="#a86a00"/>'), horn: S('<path d="M4 10v4h3l8 4V6L7 10zM18.500 9.500a4 4 0 010 5" fill="#a9b0e6"/>'),
@@ -43,7 +46,7 @@ export class UI {
   toast(t, k = '') { const e = document.createElement('div'); e.className = 'toast ' + k; e.textContent = t; const box = $('#toasts'); box.append(e); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => e.remove(), 2600 + t.length * 28); }
 
   /* ── แผ่นเมนู ── */
-  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
+  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = null; if (name === 'save') { this.saved = this.app.save(); this.code = ''; encode(this.app.sim.snapshot()).then(c => { this.code = c; if (this.cur === 'save') this.render(); }); } if (name === 'save' || name === 'load') this.pre = this.err = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
   close(force) { if (!this.cur || (this.lock && !force)) return; this.cur = null; this.lock = false; $('#sheet').hidden = $('#veil').hidden = true; document.body.classList.remove('busy'); this.app.save(); this.next(); if (!this.cur) this.back?.focus?.({ preventScroll: true }); }
   queue(name, data) { this.q.push([name, data]); if (!this.cur) this.next(); }
   next() { const n = this.q.shift(); if (n) { this.open(n[0], n[1]); sfx(n[0] === 'over' ? 'bad' : 'bell'); } }
@@ -98,9 +101,17 @@ export class UI {
     const s = this.s, rent = rentOf(s), left = 7 - dow(s), row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
     return { t: 'บัญชีร้าน', b: `<table>${row('รายได้วันนี้', `${N(s.today.inc)} บ.`)}${row('ขายวันนี้', `${N(s.today.cups)} แก้ว`)}${row('ค่าแรงต่อวัน', `${N(wages(s))} บ.`)}${row('ค่าน้ำค่าไฟค่าดูแลต่อวัน', `${N(upkeep(s))} บ.`)}${s.owned ? row('ค่าเช่า', 'ไม่มี ตึกเป็นของเรา') : row(left === 1 ? 'ค่าเช่า จ่ายคืนนี้' : `ค่าเช่า จ่ายอีก ${left - 1} วัน`, `${N(rent)} บ.`)}${row('ยืมเงินแม่ไปแล้ว', `${s.loans}/3 ครั้ง`)}</table><p class="small dim" style="margin:8px 0">แก้วยักษ์บนหลังคาคือเงินที่มีเทียบกับค่าเช่างวดหน้า เต็มแก้วเมื่อไหร่แปลว่ารอด</p>${s.buffs.length ? `<h3>มีผลอยู่ตอนนี้</h3><div class="fx">${s.buffs.map(b => `<span class="chip">${{ flow: 'คนเยอะ', quiet: 'คนน้อย', pricey: 'เมล็ดแพง', cheap: 'เมล็ดถูก', happy: 'บรรยากาศดี', grumpy: 'บรรยากาศตึง', fast: 'ทีมคึก', slow: 'เครื่องงอแง' }[b.k]} อีก ${b.d} วัน</span>`).join('')}</div>` : ''}${s.hist.length ? `<h3>วันก่อนๆ</h3><table>${s.hist.slice(-7).reverse().map(h => row(`วันที่ ${h.d} · ${N(h.cups)} แก้ว`, `${h.inc - h.cost >= 0 ? '+' : '−'}${N(Math.abs(h.inc - h.cost))} บ.`)).join('')}</table>` : ''}` };
   }
+  _save() {
+    const s = this.s; return { t: 'เซฟเกม', m: '', b: `<div class="card"><div><h4>${this.saved ? 'เซฟแล้ว' : 'เบราว์เซอร์นี้ไม่ยอมให้เก็บเซฟ'}</h4><p class="small">${this.saved ? `${esc(s.shop)} · วันที่ ${s.day} เวลา ${hm(s.clock)} น.<br>เกมเซฟเองทุก 10 วินาทีและตอนปิดหน้าเว็บ` : 'คัดลอกรหัสเซฟข้างล่างเก็บไว้แทน'}</p></div></div><h3>ย้ายไปเล่นเครื่องอื่น</h3><p class="small dim">คัดลอกรหัสนี้ แล้วไปวางที่ปุ่ม “มีรหัสเซฟจากเครื่องอื่น” หน้าแรก เก็บไว้เป็นตัวสำรองก็ได้</p><textarea class="code" id="outcode" readonly aria-label="รหัสเซฟ">${this.code || 'กำลังสร้างรหัส…'}</textarea><button class="btn grn wide" data-a="copy" ${this.code ? '' : 'disabled'}>คัดลอกรหัสเซฟ</button><h3>โหลดจากรหัส</h3>${this.loader()}` };
+  }
+  _load() { return { t: 'โหลดจากรหัสเซฟ', m: '', b: this.loader() }; }
+  loader() {
+    const p = this.pre; if (p) return `<div class="card"><div><h4>${esc(p.shop)}</h4><p class="small">วันที่ ${N(p.day)} · ${N(p.money)} บ. · ${Object.keys(p.rooms).length} ห้อง</p></div></div><p class="small dim" style="margin-bottom:9px">โหลดแล้ว ร้านที่เซฟอยู่ในเครื่องนี้จะถูกแทนที่</p><button class="btn pri wide" data-a="load">โหลดร้านนี้</button>`;
+    return `<textarea class="code" id="incode" placeholder="วางรหัสที่ขึ้นต้นด้วย CHONG1." aria-label="วางรหัสเซฟ" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>${this.err ? `<p class="small" role="alert" style="color:var(--red);margin-bottom:8px">${this.err}</p>` : ''}<button class="btn wide" data-a="check">ตรวจรหัส</button>`;
+  }
   _settings() {
     const sw = (k, t) => `<div class="opt">${t}<button class="sw" role="switch" aria-checked="${opt[k]}" aria-label="${t}" data-a="opt" data-v="${k}"></button></div>`;
-    return { t: 'ตั้งค่า', m: '', b: `${sw('music', 'เพลงคาเฟ่')}${sw('sfx', 'เสียงประกอบ')}<h3>วิธีเล่น</h3>${this.how()}<h3>เริ่มใหม่</h3><p class="small dim">ลบร้านนี้แล้วเริ่มจากวันแรก กู้คืนไม่ได้</p><div class="btns"><button class="btn" data-a="reset">${this.sure === 'reset' ? 'แตะอีกครั้งเพื่อลบร้านนี้' : 'ลบร้านแล้วเริ่มใหม่'}</button></div><p class="small dim" style="margin-top:16px">เกมบันทึกเองในเครื่องนี้ กลับมาเล่นต่อได้ตลอด</p>` };
+    return { t: 'ตั้งค่า', m: '', b: `${sw('music', 'เพลงคาเฟ่')}${sw('sfx', 'เสียงประกอบ')}<div class="btns"><button class="btn wide" data-open="save">เซฟเกมและรหัสย้ายเครื่อง</button></div><h3>วิธีเล่น</h3>${this.how()}<h3>เริ่มใหม่</h3><p class="small dim">ลบร้านนี้แล้วเริ่มจากวันแรก กู้คืนไม่ได้</p><div class="btns"><button class="btn" data-a="reset">${this.sure === 'reset' ? 'แตะอีกครั้งเพื่อลบร้านนี้' : 'ลบร้านแล้วเริ่มใหม่'}</button></div>` };
   }
   how() { return `<p>ลูกค้าเดินเข้าร้าน ต่อคิว สั่ง รอ แล้วไปหาที่นั่งเอง หน้าที่ของคุณคือทำให้เขาบ่นน้อยลง</p><p class="chap"><b>แตะลูกค้าที่รอ</b> เพื่อยิ้มให้ เขาจะใจเย็นลง</p><p class="chap"><b>แตะแก้วเปล่าบนโต๊ะ</b> เพื่อเก็บ โต๊ะที่ยังไม่เก็บนั่งไม่ได้</p><p class="chap"><b>อ่านเสียงบ่น</b> แล้วแก้ร้านตามนั้น คะแนนดีคนยิ่งมา</p><p class="chap"><b>ทุก 7 วันต้องจ่ายค่าเช่า</b> ดูระดับกาแฟในแก้วยักษ์บนหลังคา ถ้าเงินไม่พอแม่จะช่วย แต่ช่วยได้ 3 ครั้ง</p><p class="chap"><b>เก็บเงิน ${N(DEED)} บ.</b> เพื่อซื้อตึกจากเจ๊หงส์</p>`; }
 
@@ -138,6 +149,9 @@ export class UI {
       case 'reply': { const [id, k] = v.split('|'); if (sim.reply(+id, k)) snd = 'bell'; break; }
       case 'choose': this.arg = { ...this.arg, done: sim.choose(this.arg, +v) }; snd = 'bell'; break;
       case 'opt': opt[v] = !opt[v]; localStorage.setItem('chongpai.opt', JSON.stringify(opt)); music(); break;
+      case 'copy': navigator.clipboard.writeText(this.code).then(() => this.toast('คัดลอกรหัสแล้ว', 'good'), () => { $('#outcode').select(); this.toast('เลือกรหัสไว้ให้แล้ว กดคัดลอกจากเมนูของเครื่อง'); }); return sfx('good');
+      case 'check': decode($('#incode').value).then(p => { this.pre = p; sfx('bell'); }, () => { this.err = 'รหัสนี้ใช้ไม่ได้ อาจคัดลอกมาไม่ครบ ลองคัดลอกใหม่ทั้งก้อน'; sfx('bad'); }).then(() => this.render()); return;
+      case 'load': { const p = this.pre; this.close(true); sfx('good'); this.app.start(p); return this.toast(`กลับมาที่ร้าน ${p.shop} แล้ว`, 'good'); }
       case 'reset': if (sure !== 'reset') { this.sure = 'reset'; break; } return this.app.reset();
       case 'again': return this.app.reset();
     }

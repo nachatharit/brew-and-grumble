@@ -1,0 +1,18 @@
+// รหัสเซฟ: สถานะเกม → JSON → บีบอัด → ข้อความที่คัดลอกไปวางเครื่องอื่นได้
+import { RECIPES } from './data.js';
+import { Sim, upkeep } from './sim.js';
+
+const HEAD = 'CHONG1.';
+const pipe = async (bytes, T) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer());
+export async function encode(state) {
+  const b = await pipe(new TextEncoder().encode(JSON.stringify(state)), CompressionStream); let t = ''; for (const x of b) t += String.fromCharCode(x);
+  return HEAD + btoa(t).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+// รหัสอาจมาจากคนอื่น จึงตัดอักขระที่กลายเป็น HTML ได้ แล้วลองเปิดร้านจริงก่อนรับ
+const clean = v => typeof v === 'string' ? v.replace(/[<>"'&`]/g, '') : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [clean(k), clean(x)])) : v;
+export async function decode(code) {
+  code = code.replace(/\s/g, ''); if (!code.startsWith(HEAD)) throw new Error('ไม่ใช่รหัสเซฟ');
+  const raw = atob(code.slice(HEAD.length).replaceAll('-', '+').replaceAll('_', '/')), s = clean(JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(raw, c => c.charCodeAt(0)), DecompressionStream))));
+  if (s.v !== 1 || s.rooms['0,0'].k !== 'counter' || ![s.money, s.day, s.clock, s.stars, s.fame, upkeep(s)].every(Number.isFinite) || !s.menu.length || ![...s.menu, ...s.known].every(k => RECIPES[k])) throw new Error('ข้อมูลไม่ครบ');
+  new Sim(structuredClone(s)).tick(0.05); return s;
+}

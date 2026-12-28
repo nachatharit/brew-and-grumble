@@ -13,7 +13,8 @@ const CITY = [0, 1].map(l => Array.from({ length: 26 }, (_, i) => ({ x: i * (l ?
 export class View {
   constructor(cv, onTap) {
     this.cv = cv; this.g = cv.getContext('2d'); this.cam = { x: 0, y: 0, z: 1 }; this.fx = []; this.says = new Map(); this.t = 0; this.cars = []; this.carT = 4; this.floors = 1; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.bottom = innerWidth < 700 ? 215 : 88; this.resize(); this.home(); addEventListener('resize', () => { const w = this.W; this.resize(); if (w !== this.W) this.home(); }); // แถบเบราว์เซอร์มือถือขยับแค่ความสูง ไม่ต้องย้ายกล้อง this.input(onTap);
+    this.bottom = innerWidth < 700 ? 215 : 88; this.resize(); this.home(); addEventListener('resize', () => { const w = this.W; this.resize(); if (w !== this.W) this.home(); }); // แถบเบราว์เซอร์มือถือขยับแค่ความสูง ไม่ต้องย้ายกล้อง
+    this.input(onTap);
   }
   resize() { const d = this.dpr = Math.min(devicePixelRatio || 1, 2.5); this.W = this.cv.clientWidth; this.H = this.cv.clientHeight; this.cv.width = this.W * d; this.cv.height = this.H * d; }
   baseY(z) { return 118 - (this.H / 2 - (this.bottom || 88)) / z; }
@@ -25,11 +26,11 @@ export class View {
     const bot = this.baseY(z), top = Math.min(bot, yOf(this.floors - 1) - 290 + (this.H / 2 - 150) / z); c.y = Math.max(top, Math.min(bot, c.y));
   }
   input(onTap) {
-    const P = new Map(); let moved = 0, d0 = 0, z0 = 1;
+    const P = new Map(); let start, drag = false, slop = 5, d0 = 0, z0 = 1; // slop: นิ้วสั่นได้กี่ px ก่อนนับเป็นลากจอ
     const cv = this.cv, c = this.cam;
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 1) moved = 0; this.goal = null; if (P.size === 2) { const [a, b] = [...P.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); z0 = c.z; moved = 99; } });
-    cv.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); p[0] = e.clientX; p[1] = e.clientY; if (P.size === 1 && moved > 7) { c.x -= dx / c.z; c.y -= dy / c.z; } else if (P.size === 2) { const [a, b] = [...P.values()]; this.zoomAt(z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / d0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } this.clamp(); });
-    const up = e => { if (P.size === 1 && moved <= 7 && e.type === 'pointerup') onTap((e.clientX - this.W / 2) / c.z + c.x, (e.clientY - this.H / 2) / c.z + c.y); P.delete(e.pointerId); };
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (e.isPrimary) P.clear(); P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 1) { start = [e.clientX, e.clientY]; drag = false; slop = e.pointerType === 'mouse' ? 5 : 14; } this.goal = null; if (P.size === 2) { const [a, b] = [...P.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); z0 = c.z; drag = true; } });
+    cv.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; drag ||= Math.hypot(e.clientX - start[0], e.clientY - start[1]) > slop; p[0] = e.clientX; p[1] = e.clientY; if (P.size === 1 && drag) { c.x -= dx / c.z; c.y -= dy / c.z; } else if (P.size === 2) { const [a, b] = [...P.values()]; this.zoomAt(z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / d0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } this.clamp(); });
+    const up = e => { if (P.size === 1 && !drag && e.type === 'pointerup') onTap((start[0] - this.W / 2) / c.z + c.x, (start[1] - this.H / 2) / c.z + c.y); P.delete(e.pointerId); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', e => { e.preventDefault(); this.goal = null; this.zoomAt(c.z * Math.exp(-e.deltaY * .0016), e.clientX, e.clientY); this.clamp(); }, { passive: false });
   }
@@ -38,7 +39,7 @@ export class View {
   say(id, t) { this.says.set(id, { t, a: 2.6 }); }
 
   draw(sim, dt) {
-    const { g, cam: c, W, H } = this, s = sim.s; this.t += dt; const t = this.t; this.floors = s.floors;
+    const { g, cam: c, W, H } = this, s = sim.s; this.t += dt; const t = this.t; this.floors = s.floors; this.track(sim);
     if (this.goal) { const k = this.calm ? 1 : 1 - Math.exp(-dt * 9), o = this.goal; c.x += (o.x - c.x) * k; c.y += (o.y - c.y) * k; c.z += (o.z - c.z) * k; if (Math.abs(c.z - o.z) < .001 && Math.abs(c.x - o.x) < .3 && Math.abs(c.y - o.y) < .3) this.goal = null; }
     this.clamp();
     const hr = sim.night > 0 ? 21 + (3.2 - sim.night) * 1.2 : s.clock, sky = skyAt(hr), rain = s.weather === 'rain'; if (rain) sky.forEach((q, i) => { sky[i] = mix(q, '#7f8fa3', .55); });
@@ -140,11 +141,15 @@ export class View {
     for (const f of this.fx) { f.a += dt; const a = 1 - f.a / 1.1; if (a <= 0) continue; g.globalAlpha = Math.min(1, a * 2); const y = f.y - f.a * 26; if (f.t === 'heart') path(g, `M${f.x} ${y + 9} l-10 -10 a6 6 0 0 1 10 -7.6 a6 6 0 0 1 10 7.6Z`, C.red); else { g.font = '700 14px Kodchasan'; g.lineWidth = 4; g.strokeStyle = C.plum; g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(f.t, f.x, y); text(g, f.t, f.x, y, 14, f.c); } g.globalAlpha = 1; }
     this.fx = this.fx.filter(f => f.a < 1.1);
   }
+  track(sim) { // จำทางเดินลูกค้า 0.35 วินาทีล่าสุด เพราะนิ้วแตะตรงที่ตาเพิ่งเห็น ไม่ใช่ที่ลูกค้าอยู่ตอนนี้
+    for (const c of sim.cs) { (c.tr ||= []).push([this.t, c.x, c.f]); while (c.tr[0][0] < this.t - .35) c.tr.shift(); }
+  }
   // หาว่าแตะโดนอะไร
   hit(sim, x, y) {
     const s = sim.s, pad = Math.max(0, 14 / this.cam.z - 14); let best = null, bd = 24 + pad;
-    if (!sim.night) { for (const c of sim.cs) { if (c.st === 'wc') continue; const cy = yOf(c.f) - 40, d = Math.hypot(x - c.x, (y - cy) * .6); if (d < bd) { bd = d; best = { c }; } } for (const [id, q] of sim.dirty) { const f = SEAT_FACE(s.rooms[id.split(':')[0]]?.k, +id.split(':')[1]), d = Math.hypot(x - q.x - f * 17, y - yOf(q.f) + 38); if (d < Math.min(bd, 22 + pad)) { bd = d; best = { dirty: id, x: q.x }; } } }
-    if (best) return best; const f = Math.floor((-y + GEO.SLAB / 2) / FH), c = Math.floor((x - GEO.STAIR) / (GEO.RW + GEO.WALL));
+    if (!sim.night) { for (const c of sim.cs) { if (c.st === 'wc') continue; const d = Math.min(...[[0, c.x, c.f], ...(c.tr || [])].map(q => Math.hypot(x - q[1], (y - yOf(q[2]) + 40) * .6))) - (!c.smiled && ['in', 'queue', 'wait'].includes(c.st) ? 12 : 0); if (d < bd) { bd = d; best = { c }; } } for (const [id, q] of sim.dirty) { const f = SEAT_FACE(s.rooms[id.split(':')[0]]?.k, +id.split(':')[1]), d = Math.hypot(x - q.x - f * 17, y - yOf(q.f) + 38); if (d < Math.min(bd, 22 + pad)) { bd = d; best = { dirty: id, x: q.x }; } } }
+    if (best) return best;
+    const f = Math.floor((-y + GEO.SLAB / 2) / FH), c = Math.floor((x - GEO.STAIR) / (GEO.RW + GEO.WALL));
     if (f >= 0 && f < s.floors && c >= 0 && c < GEO.COLS && x > GEO.STAIR) return { key: `${f},${c}` };
     const Y = yOf(s.floors - 1) - GEO.RH - 25; if (x > 300 && x < 430 && y > Y - 100 && y < Y) return { cup: 1 }; return null;
   }

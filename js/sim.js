@@ -53,7 +53,13 @@ export class Sim {
     this.s = state; recount(state);
     this.cs = []; this.tickets = []; this.dirty = new Map(); this.taken = new Set(); this.out = []; this.sched = [];
     this.crew = []; this.night = 0; this.uid = 1;
-    this.startDay(true);
+    const { run, clock, today } = state; delete state.run;
+    if (run?.night) this.startDay(); else { this.startDay(true); if (run) { Object.assign(state, { clock, today }); this.sched = run.sched; this.evAt = run.evAt; } }
+  }
+  // สถานะสำหรับเซฟ: กลับมาที่เวลาเดิมของวัน คนที่ยังรออยู่จะเดินเข้าร้านใหม่ คนที่ได้แก้วแล้วถือว่ากลับไปแล้ว
+  snapshot() {
+    const s = this.s, wait = this.cs.filter(c => ['in', 'queue', 'wait'].includes(c.st)).map(c => ({ at: s.clock, type: c.type, reg: c.reg }));
+    return { ...s, run: { sched: [...wait, ...this.sched], evAt: this.evAt, night: this.night > 0 } };
   }
   emit(type, data = {}) { this.out.push({ type, ...data }); }
   earn(n, silent) { const s = this.s; s.money += n; s.today.inc += n; s.week.inc += n; s.stats.earned = (s.stats.earned || 0) + n; if (!silent) this.emit('coin', { n }); }
@@ -67,7 +73,10 @@ export class Sim {
     if (!resume) s.weather = R() < se.rain ? 'rain' : se.ice > 1.5 && R() < 0.35 ? 'hot' : 'sun';
     if (!s.cands.length || (!resume && s.day % 3 === 1)) this.newCands();
     this.crew = [{ id: 'me', look: s.owner, brew: 1, clean: 1, charm: 0.12, name: 'คุณ' }];
-    for (const w2 of s.staff) { w2.off = w2.rest || R() < (TRAITS[w2.tr].leave || 0); if (w2.rest) { w2.mood = clamp(w2.mood + 35, 0, 100); } else if (w2.off && !resume) this.emit('toast', { t: `${w2.name}ลาวันนี้ ยายป่วยอีกแล้ว` }); w2.rest = false; if (!w2.off) this.crew.push(this.crewOf(w2)); }
+    for (const w of s.staff) {
+      if (!resume) { w.off = !!w.rest || R() < (TRAITS[w.tr].leave || 0); if (w.rest) w.mood = clamp(w.mood + 35, 0, 100); else if (w.off) this.emit('toast', { t: `${w.name}ลาวันนี้ ยายป่วยอีกแล้ว` }); w.rest = false; }
+      if (!w.off) this.crew.push(this.crewOf(w));
+    }
     this.crew.forEach((a, i) => Object.assign(a, { x: roomX(0) + 128 + i * 17, f: 0, path: [], st: 'idle', slot: i }));
     // ตารางลูกค้าของวัน
     const starF = clamp(0.55 + (s.stars - 3) * 0.45, 0.3, 1.35);
