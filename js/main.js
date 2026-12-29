@@ -1,5 +1,6 @@
 import { SHOP_NAMES, RECIPES, TYPES, REGS, PLACE } from './data.js';
 import { JURY_SAY } from './cup.js';
+import { DECO } from './deco.js';
 import { Sim, newState, pick } from './sim.js';
 import { View } from './view.js';
 import { UI, hm } from './ui.js';
@@ -52,7 +53,7 @@ const app = {
   tap(x, y) {
     if (!this.playing || this.ui.busy) return; const { sim, view, ui } = this, h = view.hit(sim, x, y); if (!h) return;
     if (h.dirty) { if (sim.wipe(h.dirty)) sfx('wipe'); } else if (h.c) {
-      const c = h.c; if (sim.smile(c.id)) { sfx('smile'); view.pop(c.x, c.f, 'heart'); view.say(c.id, pick(c.jury ? JURY_SAY : ['โอ๊ย ใจเย็นลงเลย', 'ยิ้มสวยนะเนี่ย', 'รอได้ค่ะ รอได้', 'เห็นแก่รอยยิ้มนะ'])); } else { sfx('tap'); const n = c.reg ? REGS[c.reg].n : c.jury ? 'กรรมการ (มั้ง)' : TYPES[c.type].n; view.say(c.id, c.st === 'sit' ? `${n}: ${RECIPES[c.drink].n}` : c.angry ? 'ไม่รอแล้ว!' : c.st === 'pose' ? 'ขออีกรูปนะ' : c.smiled ? 'ยังรออยู่นะ' : n); }
+      const c = h.c; if (sim.smile(c.id)) { sfx('smile'); view.pop(c.x, c.f, 'heart'); const deco = Object.values(sim.s.deco); view.say(c.id, !c.jury && deco.length && Math.random() < .35 ? DECO[pick(deco)].say : pick(c.jury ? JURY_SAY : ['โอ๊ย ใจเย็นลงเลย', 'ยิ้มสวยนะเนี่ย', 'รอได้ค่ะ รอได้', 'เห็นแก่รอยยิ้มนะ'])); } else { sfx('tap'); const n = c.reg ? REGS[c.reg].n : c.jury ? 'กรรมการ (มั้ง)' : TYPES[c.type].n; view.say(c.id, c.st === 'sit' ? `${n}: ${RECIPES[c.drink].n}` : c.angry ? 'ไม่รอแล้ว!' : c.st === 'pose' ? 'ขออีกรูปนะ' : c.smiled ? 'ยังรออยู่นะ' : n); }
     } else if (h.key) { sfx('tap'); ui.open(sim.s.rooms[h.key] ? 'room' : 'slot', h.key); } else if (h.cup) { sfx('tap'); ui.open('money'); }
     this.flush();
   },

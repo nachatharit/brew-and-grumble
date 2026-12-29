@@ -2,6 +2,7 @@
 import { GEO, REGS, TYPES, ROOMS, SIGN_GOAL } from './data.js';
 import { roomX, rentAll, dueling, duelScore } from './sim.js';
 import { RIVALS } from './cup.js';
+import { PAINT, sparkle, shopSign, awning, lights, beams, roofTop } from './deco-art.js';
 import { C, SH, box, pb, circ, poly, line, path, text, cup, giantCup, giantBottle, trophy, person, cat, plant, roomLayer, hall, shade, SEAT_FACE, TABLE_H } from './art.js';
 import { mix, bay, sand, shoreFront, shoreLife, thatch, signFx } from './shore.js';
 
@@ -21,6 +22,10 @@ export class View {
   baseY(z) { return 118 - (this.H / 2 - (this.bottom || 88)) / z; }
   home() { const z = this.W < 700 ? Math.max(.74, this.W / 500) : Math.max(.6, Math.min(1.3, this.W / 1180, (this.H - 250) / (this.floors * FH + 228))); this.goal = { x: this.W < 700 ? this.W / 2 / z - 38 : BW / 2, y: this.baseY(z), z }; this.wide = false; if (!this.ready) { Object.assign(this.cam, this.goal); this.goal = null; this.ready = 1; } }
   fit() { if (this.wide) return this.home(); const z = Math.min((this.W - 16) / (BW + 70), (this.H - 260) / (this.floors * FH + 200)); this.goal = { x: BW / 2, y: this.baseY(z), z }; this.wide = true; }
+  spot(slot) { // พากล้องไปดูของแต่งที่เพิ่งติด
+    if (slot === 'wall' || slot === 'light') { this.wide = false; return this.fit(); } const z = Math.max(this.cam.z, this.W < 700 ? .9 : 1);
+    this.goal = { x: { sign: 192, awn: 70, roof: 840 }[slot], y: slot === 'awn' ? this.baseY(z) : yOf(this.floors - 1) - GEO.RH + 60, z }; this.wide = false;
+  }
   focus(key) { const [f, c] = key.split(',').map(Number), z = Math.max(this.cam.z, this.W < 700 ? .8 : 1); this.goal = { x: roomX(c) + 108, y: Math.min(this.baseY(z), yOf(f) - 40), z }; this.wide = false; }
   clamp() {
     const c = this.cam, z = c.z = Math.max(.24, Math.min(2.4, c.z)), hw = this.W / 2 / z, lo = -190 + hw, hi = BW + 150 - hw; c.x = lo > hi ? BW / 2 : Math.max(lo, Math.min(hi, c.x));
@@ -51,7 +56,7 @@ export class View {
     g.setTransform(this.dpr * c.z, 0, 0, this.dpr * c.z, this.dpr * (W / 2 - c.x * c.z), this.dpr * (H / 2 - c.y * c.z));
     this.street(s, dark, t);
     this.building(sim, dark, t);
-    this.people(sim, t, rain);
+    this.people(sim, t, rain); if (s.deco.light) lights(g, s.deco.light, s.floors, this.calm ? 0 : t, dark);
     this.front(s, t, dt, dark);
     if (dark > 0) { g.fillStyle = `rgba(36,24,62,${dark * .32})`; g.fillRect(-900, 12, 3200, 600); g.fillRect(-900, 0, 900, 12); }
     this.bubbles(sim, dt, t);
@@ -80,8 +85,8 @@ export class View {
     for (let i = 0; i < 3; i++) circ(g, 1030 + i * 10, -8 - (i % 2) * 10, 22, i % 2 ? C.pandan : C.pandan2);
   }
   building(sim, dark, t) {
-    const g = this.g, s = sim.s, top = yOf(s.floors - 1) - GEO.RH, closed = sim.night > 0, sc = this.dpr * this.cam.z > 2 ? 3 : 2;
-    box(g, 6, top - 6, BW + 6, -top + 22, SH, 4); box(g, -8, top - 12, BW + 16, -top + 24, C.plum, 3); box(g, -14, 2, BW + 28, 10, C.plum2, 2);
+    const g = this.g, s = sim.s, top = yOf(s.floors - 1) - GEO.RH, closed = sim.night > 0, sc = this.dpr * this.cam.z > 2 ? 3 : 2, D = s.deco, [F, B, RF, RE] = PAINT[D.wall || ''];
+    box(g, 6, top - 6, BW + 6, -top + 22, SH, 4); box(g, -8, top - 12, BW + 16, -top + 24, F, 3); box(g, -14, 2, BW + 28, 10, B, 2);
     for (let f = 0; f < s.floors; f++) {
       const y = yOf(f) - GEO.RH; g.save(); g.translate(0, y); g.beginPath(); g.rect(0, 0, GEO.STAIR, 150); g.clip(); hall(g, f, f === s.floors - 1, t); g.restore();
       for (let c = 0; c < GEO.COLS; c++) {
@@ -91,13 +96,13 @@ export class View {
       if (f) { pb(g, -24, y + 6, 30, 19, C.pea, 3); text(g, `ชั้น ${f + 1}`, -9, y + 15.6, 10, C.milk); }
     }
     // หลังคาสังกะสี + ของบนดาดฟ้า
-    const sea = s.loc === 'beach', R = top - 12; if (sea) thatch(g, R, BW); else { poly(g, [-22, R + 4, BW + 22, R + 4, BW + 10, R - 13, -10, R - 13], C.pandan2); for (let i = 0; i < 50; i++) line(g, [i * 20.6 - 9, R - 12, i * 21 - 20, R + 3], 'rgba(255,255,255,.17)', 2.4); box(g, -24, R + 2, BW + 48, 5, C.pandan, 2); }
-    const Y = R - 13; box(g, 24, Y - 6, 3, 8, C.plum); box(g, 52, Y - 6, 3, 8, C.plum); pb(g, 18, Y - 50, 42, 45, C.steel, 7); for (const k of [12, 24, 36]) box(g, 18, Y - 50 + k, 42, 2, C.steel2); circ(g, 39, Y - 51, 12, C.steel2, 4);
-    line(g, [102, Y, 102, Y - 40], C.plum, 4); line(g, [282, Y, 282, Y - 40], C.plum, 4); pb(g, 88, Y - 84, 208, 50, C.tea2, 6); box(g, 92, Y - 80, 200, 42, C.milk, 4); text(g, s.shop, 192, Y - 58, 23, C.plum, { max: 186 }); for (let i = 0; i < 11; i++) circ(g, 98 + i * 18.8, Y - 84, 2.8, (dark > .3 || closed) && (i + Math.floor(t * 2)) % 2 ? '#fff3b0' : C.gold);
+    const sea = s.loc === 'beach', R = top - 12; if (sea) thatch(g, R, BW); else { poly(g, [-22, R + 4, BW + 22, R + 4, BW + 10, R - 13, -10, R - 13], RF); for (let i = 0; i < 50; i++) line(g, [i * 20.6 - 9, R - 12, i * 21 - 20, R + 3], 'rgba(255,255,255,.17)', 2.4); box(g, -24, R + 2, BW + 48, 5, RE, 2); }
+    const Y = R - 13; if (D.light === 'beam') beams(g, Y, this.calm ? 0 : t, dark); if (D.wall === 'gold') sparkle(g, s.floors, this.calm ? 1 : t); box(g, 24, Y - 6, 3, 8, C.plum); box(g, 52, Y - 6, 3, 8, C.plum); pb(g, 18, Y - 50, 42, 45, C.steel, 7); for (const k of [12, 24, 36]) box(g, 18, Y - 50 + k, 42, 2, C.steel2); circ(g, 39, Y - 51, 12, C.steel2, 4);
+    shopSign(g, D.sign || '', s.shop, Y, { t, lit: dark > .3 || closed, still: this.photo || this.calm });
     if (sea) { pb(g, 226, Y - 42, 64, 17, '#2f9aa0', 3); text(g, 'สาขาหาด', 258, Y - 33, 10, C.milk); giantBottle(g, 362, Y + 1, s.signs / SIGN_GOAL, this.calm ? 0 : t, s.saved ? 'ครบแล้ว!' : `${s.signs.toLocaleString()}/${SIGN_GOAL.toLocaleString()}`); }
     const need = rentAll(s); if (!sea) giantCup(g, 362, Y + 1, need ? s.money / need : 1, this.calm ? 0 : t, s.money >= need);
     if (s.cup?.champ) trophy(g, 640, Y + 1, s.cup.champ, this.calm ? 0 : t);
-    plant(g, 446, Y + 1, 1.2, 0); plant(g, 472, Y + 1, .9, 1); pb(g, 560, Y - 24, 40, 24, '#eef1f2', 3); circ(g, 573, Y - 12, 8, C.steel2); circ(g, 573, Y - 12, 3, C.steel); line(g, [690, Y, 690, Y - 52], C.plum, 2); for (const k of [48, 40, 32]) line(g, [690 - k / 2.6, Y - k, 690 + k / 2.6, Y - k], C.plum, 1.6); line(g, [780, Y, 780, Y - 34], C.plum, 2.4); line(g, [900, Y, 900, Y - 34], C.plum, 2.4); path(g, `M780 ${Y - 33} Q840 ${Y - 24} 900 ${Y - 33}`, C.plum, 1.2); for (let i = 0; i < 4; i++) box(g, 794 + i * 25, Y - 29, 17, 19 + i % 2 * 4, [C.pandan, C.milk, C.pink, C.pandan][i], 2);
+    plant(g, 446, Y + 1, 1.2, 0); plant(g, 472, Y + 1, .9, 1); pb(g, 560, Y - 24, 40, 24, '#eef1f2', 3); circ(g, 573, Y - 12, 8, C.steel2); circ(g, 573, Y - 12, 3, C.steel); line(g, [690, Y, 690, Y - 52], C.plum, 2); for (const k of [48, 40, 32]) line(g, [690 - k / 2.6, Y - k, 690 + k / 2.6, Y - k], C.plum, 1.6); roofTop(g, D.roof || '', Y, this.calm ? 0 : t, s.clock, dark);
     if (closed) { g.fillStyle = 'rgba(30,20,50,.62)'; for (let f = 0; f < s.floors; f++) g.fillRect(0, yOf(f) - GEO.RH, BW, GEO.RH); }
   }
   soon(x, y) { // ห้องว่างในรูปถ่าย: กล่องลังกับป้ายแปะ แทนปุ่มต่อห้อง
@@ -121,7 +126,7 @@ export class View {
     const put = (id, drink, dirty) => { const [key, i] = id.split(':'), r = s.rooms[key]; if (!r) return; const [f, c] = key.split(',').map(Number), d = SEAT_FACE(r.k, +i), x = roomX(c) + r_pos(r.k, +i) + d * (r.k === 'work' ? 34 : r.k === 'hammock' ? 28 : 17), y = yOf(f) - 2 - (TABLE_H[r.k] || 30); if (dirty) { circ(g, x, y - 8, 12 + Math.sin(t * 5) * 1.5, 'rgba(255,243,218,.75)'); g.save(); g.translate(x, y); g.rotate(d * .9); g.globalAlpha = .9; box(g, -4, -12, 8, 12, '#e9d6b4', 1.5); box(g, -4, -5, 8, 5, C.wood2, 1); g.restore(); box(g, x - 9, y - 2, 6, 2, '#fff', 1); } else cup(g, drink, x, y, .72, { steam: t }); };
     for (const c of sim.cs) if (c.st === 'sit') put(c.seat.id, c.drink); for (const [id, d] of sim.dirty) put(id, d.drink, 1);
     // กันสาดหน้าประตู
-    const A = -64; g.save(); g.translate(-10, A - 34); poly(g, [4, 0, 80, 0, 92, 26, -6, 26], SH); for (let i = 0; i < 7; i++) { const a = 4 + i * 10.8, b = -6 + i * 14; g.fillStyle = i % 2 ? C.milk : C.tea; g.beginPath(); g.moveTo(a, -4); g.lineTo(a + 10.9, -4); g.lineTo(b + 14, 20); g.arc(b + 7, 20, 7, 0, Math.PI); g.closePath(); g.fill(); } box(g, 2, -8, 78, 5, C.tea2, 2); g.restore();
+    awning(g, s.deco.awn || '');
     [...sim.crew.filter(a => a.f < 0), ...sim.cs.filter(c => c.f < -.02)].sort((a, b) => (a.dz || 0) - (b.dz || 0)).forEach(c => P(c, { cup: c.cup ? c.drink : 0, mood: c.angry ? -1 : c.mood || 0, umb: rain && c.f < -.1 && !c.cup }));
   }
   rival(s, t) { // คู่แข่งมายืนเฝ้าหน้าร้านพร้อมป้ายแต้มของตัวเอง

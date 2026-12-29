@@ -1,5 +1,6 @@
 // รูปร้านสำหรับแชร์: ฉากจริงทั้งตึก กับใบออเดอร์ที่มีคำบ่น
 import { PLACE } from './data.js';
+import { DECO } from './deco.js';
 import { C, SH, box, circ, line, poly, text, person, cat } from './art.js';
 
 const W = 540, Z = W / 1215, SOFT = '#7a5f72'; // 1215 = กว้างพอให้เห็นป้ายซอยถึงรถเข็นลูกชิ้น
@@ -8,6 +9,12 @@ export const SITE = 'nachatharit.github.io/brew-and-grumble';
 
 function wrap(g, t, w) { // ภาษาไทยไม่มีเว้นวรรค ต้องตัดตามคำ
   const out = ['']; for (const { segment } of thai.segment(t)) { const i = out.length - 1; if (out[i] && g.measureText(out[i] + segment).width > w) out.push(segment.trimStart()); else out[i] += segment; } return out;
+}
+export function decoView(cv, view, sim, slot, id) { // ลองของแต่งบนร้านจริงก่อนซื้อ ของที่มีไฟดูตอนค่ำ
+  const s = sim.s, w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2), R = -(s.floors - 1) * 162 - 175, g = cv.getContext('2d'); cv.width = w * dpr; cv.height = h * dpr;
+  const [x, y, z] = { wall: [330, R + 105, w / 760], sign: [192, R - 54, w / 262], awn: [44, -62, w / 230], light: [420, R + 30, w / 560], roof: [840, R - 60, h / 158] }[slot];
+  const v = Object.assign(Object.create(view), { g, W: w, H: h, dpr, goal: null, photo: true, cam: { x, y, z }, clamp() {} }), day = { ...s, clock: DECO[id]?.glow ? 19.8 : 11, weather: 'sun', deco: { ...s.deco, [slot]: id } };
+  v.draw(Object.create(sim, { s: { value: day }, night: { value: 0 } }), 0);
 }
 export function shopCard(view, sim, post) {
   const s = sim.s, H = Math.max(W, 675 - (4 - s.floors) * 72), cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W * 2; cv.height = H * 2; // 4:5 ถึงจัตุรัส ลงโซเชียลแล้วไม่โดนครอป

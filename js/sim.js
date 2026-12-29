@@ -1,6 +1,7 @@
 // ตรรกะเกมล้วน ไม่แตะ DOM รันใน node ได้ (ดู test/balance.mjs)
 import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
 import { RIVALS, CUP_FEE, PREP_COST, JURY, HALF, HARDER } from './cup.js';
+import { DECO } from './deco.js';
 
 let R = Math.random;
 export const setRng = f => { R = f; };
@@ -31,7 +32,7 @@ export function newState(shop) {
 }
 
 /* ── สองสาขา: ข้อมูลเฉพาะร้านสลับกับ s.park ตอนเดินทาง ที่เหลือ (เงิน สูตร ลูกค้าประจำ) ใช้ร่วมกัน ── */
-const SHOP = ['rooms', 'floors', 'fame', 'stars', 'staff', 'cands', 'menu', 'price', 'feed', 'tally', 'lastTally', 'buffs', 'replies', 'hist', 'quest', 'qready', 'seen', 'lastEvent', 'weather'];
+const SHOP = ['rooms', 'floors', 'fame', 'stars', 'staff', 'cands', 'menu', 'price', 'feed', 'tally', 'lastTally', 'buffs', 'replies', 'hist', 'quest', 'qready', 'seen', 'lastEvent', 'weather', 'deco'];
 export const here = (s, d) => !d.at || d.at === s.loc;
 export const questsOf = s => s.loc === 'beach' ? BEACH_QUESTS : QUESTS;
 export const floorCost = s => (s.loc === 'beach' ? BEACH_FLOOR : FLOOR_COST)[s.floors];
@@ -42,7 +43,7 @@ export function parkPay(s, m = s.mgrs[s.park?.loc]) {
   return Math.round(p.avg * (p.avg <= 0 ? 1 : M ? M.share(m.d) : bossGone(p.away))) - (M ? M.wage : 0);
 }
 function beachShop(s) {
-  return { loc: 'beach', away: 0, avg: 0, rooms: { '0,0': { k: 'counter', lv: 1 }, '0,1': { k: 'deck', lv: 1 } }, floors: 1, fame: 12, stars: 3.6, staff: [], cands: [], menu: [...s.known].sort((a, b) => RECIPES[b].p - RECIPES[a].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, 4), price: {}, feed: [], tally: {}, lastTally: {}, buffs: [], replies: 0, hist: [], quest: 0, qready: false, seen: [], lastEvent: s.day, weather: 'sun' };
+  return { loc: 'beach', away: 0, avg: 0, rooms: { '0,0': { k: 'counter', lv: 1 }, '0,1': { k: 'deck', lv: 1 } }, floors: 1, fame: 12, stars: 3.6, staff: [], cands: [], menu: [...s.known].sort((a, b) => RECIPES[b].p - RECIPES[a].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, 4), price: {}, feed: [], tally: {}, lastTally: {}, buffs: [], replies: 0, hist: [], quest: 0, qready: false, seen: [], lastEvent: s.day, weather: 'sun', deco: {} };
 }
 export const tideDay = (s, d = s.day) => s.loc === 'beach' && d % 4 === 0;
 export const tideAt = s => !tideDay(s) || s.clock < 12 || s.clock > 18.5 ? 0 : Math.min(1, 1.6 * Math.sin((s.clock - 12) / 6.5 * Math.PI)); // 0 น้ำลง 1 ท่วมชั้นล่าง
@@ -79,7 +80,7 @@ export function vibe(s, key, k = s.rooms[key]?.k) {
 
 export class Sim {
   constructor(state) {
-    state.loc ||= 'soi'; state.mgrs ||= {}; this.s = state; recount(state);
+    state.loc ||= 'soi'; state.mgrs ||= {}; state.own ||= []; state.deco ||= {}; if (state.park) state.park.deco ||= {}; this.s = state; recount(state);
     this.cs = []; this.tickets = []; this.dirty = new Map(); this.taken = new Set(); this.out = []; this.sched = [];
     this.crew = []; this.night = 0; this.uid = 1;
     const { run, clock, today } = state; delete state.run;
@@ -384,6 +385,10 @@ export class Sim {
     return v;
   }
   addFloor() { const s = this.s; if (s.floors >= GEO.MAXF || !this.pay(floorCost(s))) return false; s.floors++; return true; }
+  decorate(slot, id) { // ซื้อครั้งเดียวใช้ได้ทั้งสองสาขา ติดแยกกันสาขาละแบบ id ว่าง = กลับไปใช้ของเดิม
+    const s = this.s; if (id && !s.own.includes(id)) { if (!this.pay(DECO[id].cost)) return false; s.own.push(id); }
+    s.deco = { ...s.deco, [slot]: id }; if (!id) delete s.deco[slot]; return true;
+  }
   buyDeed() { const s = this.s; if (s.owned || !this.pay(DEED)) return false; s.owned = true; this.emit('win'); return true; }
   mix(b, a) {
     const s = this.s, key = `${b}+${a}`; if (s.tried[key] || !this.pay(researchCost(s))) return null; s.tried[key] = 1;

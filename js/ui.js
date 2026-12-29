@@ -5,7 +5,8 @@ import { RIVALS, PREP, CUP_FEE, PREP_COST, JURY, HALF, REFEREE } from './cup.js'
 import { portrait, cupURL, roomURL, C } from './art.js';
 import { sfx, opt, music } from './sound.js';
 import { encode, decode } from './save.js';
-import { shopCard } from './photo.js';
+import { shopCard, decoView } from './photo.js';
+import { DECO, SLOTS } from './deco.js';
 
 const $ = q => document.querySelector(q), N = n => Math.round(n).toLocaleString('th-TH'), esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const S = (d, x = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
@@ -57,13 +58,14 @@ export class UI {
   toast(t, k = '') { const e = document.createElement('div'); e.className = 'toast ' + k; e.textContent = t; const box = $('#toasts'); box.append(e); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => e.remove(), 2600 + t.length * 28); }
 
   /* ── แผ่นเมนู ── */
-  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = this.sure = null; if (name === 'cup') this.prep = new Set(); if (name === 'save') { this.saved = this.app.save(); this.code = ''; encode(this.app.sim.snapshot()).then(c => { this.code = c; if (this.cur === 'save') this.render(); }); } if (name === 'photo') { this.pick = 0; this.shoot(); } if (name === 'save' || name === 'load') this.pre = this.err = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
+  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = this.sure = this.trial = null; if (name === 'cup') this.prep = new Set(); if (name === 'save') { this.saved = this.app.save(); this.code = ''; encode(this.app.sim.snapshot()).then(c => { this.code = c; if (this.cur === 'save') this.render(); }); } if (name === 'photo') { this.pick = 0; this.shoot(); } if (name === 'save' || name === 'load') this.pre = this.err = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
   close(force) { if (!this.cur || (this.lock && !force)) return; this.cur = null; this.lock = false; $('#sheet').hidden = $('#veil').hidden = true; document.body.classList.remove('busy'); this.app.save(); this.next(); if (!this.cur) this.back?.focus?.({ preventScroll: true }); }
   queue(name, data) { this.q.push([name, data]); if (!this.cur) this.next(); }
   next() { const n = this.q.shift(); if (n) { this.open(n[0], n[1]); sfx(n[0] === 'over' ? 'bad' : 'bell'); } }
   render(top) {
     if (!this.cur) return; const b = $('#sh-b'), y = b.scrollTop, v = this[`_${this.cur}`](this.arg); this.lock = !!v.lock;
     $('#sh-t').textContent = v.t; $('#sh-m').textContent = v.m ?? `${N(this.s.money)} บ.`; b.innerHTML = v.b; $('#sheet').hidden = $('#veil').hidden = false; document.body.classList.add('busy'); $('#sh-x').hidden = !!v.lock; b.scrollTop = top ? 0 : y;
+    if (this.cur === 'deco') decoView($('#trial'), this.app.view, this.app.sim, this.tab, this.trial ?? this.s.deco[this.tab] ?? '');
   }
   tabs(list) { this.tab ??= list[0][0]; return `<div class="tabs" role="tablist">${list.map(([k, t]) => `<button role="tab" aria-selected="${k === this.tab}" data-a="tab" data-v="${k}">${t}</button>`).join('')}</div>`; }
 
@@ -72,7 +74,11 @@ export class UI {
     const up = s.floors < GEO.MAXF ? `<div class="card"><div><div class="r"><h4>ต่อเติมชั้น ${s.floors + 1}</h4></div><p class="small dim">ได้เพิ่ม 4 ช่อง${rentAll(s) ? ' ค่าเช่าขึ้นตามชั้น' : ''}</p><div class="btns"><button class="btn pri" data-a="floor" ${s.money < floorCost(s) ? 'disabled' : ''}>ต่อชั้น · ${N(floorCost(s))} บ.</button></div></div></div>` : '';
     const deed = s.loc === 'beach' ? '' : s.owned ? '<div class="card"><div><h4>โฉนดตึก</h4><p class="small dim">ตึกนี้เป็นของคุณแล้ว ไม่มีค่าเช่าอีกต่อไป</p></div></div>' : `<div class="card"><div><h4>ซื้อตึกจากเจ๊หงส์</h4><p class="small dim">เป้าหมายสุดท้าย ซื้อแล้วไม่ต้องจ่ายค่าเช่าอีกเลย</p><div class="btns"><button class="btn grn" data-a="deed" ${s.money < DEED ? 'disabled' : ''}>ซื้อตึก · ${N(DEED)} บ.</button></div></div></div>`;
     const tide = s.loc === 'beach' ? `<p class="small" style="margin-bottom:9px"><b>น้ำขึ้นใหญ่${tideDay(s) ? 'วันนี้' : `อีก ${4 - s.day % 4} วัน`}</b> ช่วงบ่ายที่นั่งชั้นล่างใช้ไม่ได้${perk(s, 'anchor') ? ' แต่ลุงสมอช่วยยกโต๊ะหนีน้ำให้แล้ว' : ' ชั้นบนนั่งได้ตามปกติ'}</p>` : '';
-    return { t: 'ต่อเติมร้าน', b: `<p class="small dim" style="margin-bottom:8px">แตะช่องว่างเพื่อสร้าง แตะห้องเพื่ออัปเกรด กลิ่น เสียง และควันลามไปห้องที่ติดกันทุกทิศ</p>${tide}<div class="plan">${p}</div>${up}${this.branch()}${deed}` };
+    return { t: 'ต่อเติมร้าน', b: `<p class="small dim" style="margin-bottom:8px">แตะช่องว่างเพื่อสร้าง แตะห้องเพื่ออัปเกรด กลิ่น เสียง และควันลามไปห้องที่ติดกันทุกทิศ</p>${tide}<div class="plan">${p}</div><button class="btn wide" style="margin-bottom:9px" data-open="deco">แต่งร้าน สีตึก ป้าย ไฟ ของบนหลังคา</button>${up}${this.branch()}${deed}` };
+  }
+  _deco() {
+    const s = this.s, bar = this.tabs(Object.entries(SLOTS).map(([k, v]) => [k, v[0]])), k = this.tab, on = s.deco[k] || '', id = this.trial ?? on, d = DECO[id], own = i => !i || s.own.includes(i), items = [['', SLOTS[k][1], 0], ...Object.entries(DECO).filter(([, q]) => q.slot === k).map(([i, q]) => [i, q.n, q.cost])];
+    return { t: 'แต่งร้าน', b: `${bar}<canvas id="trial" role="img" aria-label="ตัวอย่างร้านเมื่อใช้${d ? d.n : SLOTS[k][1]}"></canvas><h4 class="trial">${d ? d.n : SLOTS[k][1]}</h4><p class="small dim">${d ? d.d : SLOTS[k][2]}</p><button class="btn ${own(id) ? 'grn' : 'pri'} wide" style="margin:9px 0 12px" data-a="deco" ${id === on || (!own(id) && s.money < d.cost) ? 'disabled' : ''}>${id === on ? 'ใช้อยู่ตอนนี้' : own(id) ? 'เปลี่ยนเป็นอันนี้' : `ซื้อแล้วติดเลย · ${N(d.cost)} บ.`}</button><div class="tiles">${items.map(([i, n, c]) => `<button data-a="try" data-v="${i}" aria-pressed="${i === id}"><b>${n}</b><span>${i === on ? 'ใช้อยู่' : own(i) ? 'มีแล้ว' : `${N(c)} บ.`}</span></button>`).join('')}</div><p class="small dim" style="margin-top:11px">${s.park ? 'ซื้อครั้งเดียว ใช้ได้ทั้งสองสาขา ' : ''}แต่งแค่หน้าตา ไม่มีผลกับคะแนนร้าน แต่ลูกค้าอาจทัก</p>` };
   }
   branch() { // การ์ดเปิดสาขาใหม่ หรือเดินทางไปอีกสาขา
     const s = this.s, p = s.park; if (!s.owned) return ''; const busy = this.app.sim.night > 0;
@@ -140,7 +146,7 @@ export class UI {
   }
   _photo() {
     const p = this.shot, share = navigator.canShare?.({ files: [p.file] });
-    return { t: 'รูปร้าน', m: '', b: `<img class="shot" style="aspect-ratio:${p.r}" src="${p.url}" alt="รูปร้าน ${esc(this.s.shop)} ทั้งตึก"><div class="btns">${share ? '<button class="btn grn" data-a="share">แชร์รูป</button>' : ''}<a class="btn ${share ? '' : 'grn'}" href="${p.url}" download="${p.file.name}">บันทึกรูป</a>${this.s.feed.length > 1 ? '<button class="btn" data-a="quote">เปลี่ยนคำบ่น</button>' : ''}</div><p class="small dim" style="margin-top:10px">ถ้ากดแล้วไม่มีอะไรเกิดขึ้น แตะค้างที่รูปแล้วเลือกบันทึก</p>` };
+    return { t: 'รูปร้าน', m: '', b: `<img class="shot" style="aspect-ratio:${p.r}" src="${p.url}" alt="รูปร้าน ${esc(this.s.shop)} ทั้งตึก"><div class="btns">${share ? '<button class="btn grn" data-a="share">แชร์รูป</button>' : ''}<a class="btn ${share ? '' : 'grn'}" href="${p.url}" download="${p.file.name}">บันทึกรูป</a>${this.s.feed.length > 1 ? '<button class="btn" data-a="quote">เปลี่ยนคำบ่น</button>' : ''}</div><p class="small dim" style="margin-top:10px">ถ้ากดแล้วไม่มีอะไรเกิดขึ้น แตะค้างที่รูปแล้วเลือกบันทึก</p><button class="btn wide" style="margin-top:9px" data-open="deco">แต่งร้านก่อนถ่าย</button>` };
   }
   _load() { return { t: 'โหลดจากรหัสเซฟ', m: '', b: this.loader() }; }
   loader() {
@@ -187,7 +193,7 @@ export class UI {
     const sim = this.app.sim, s = this.s, sure = this.sure; this.sure = null; let snd = 'tap';
     switch (a) {
       case 'ok': return sfx('tap'), this.close(true);
-      case 'tab': this.tab = v; if (this.lab) this.lab.res = null; sfx('tap'); return this.render(true);
+      case 'tab': this.tab = v; this.trial = null; if (this.lab) this.lab.res = null; sfx('tap'); return this.render(true);
       case 'look': sfx('tap'); return this.open(s.rooms[v] ? 'room' : 'slot', v);
       case 'make': if (sim.build(this.arg, v)) { sfx('build'); this.app.view.focus(this.arg); this.toast(`สร้าง${ROOMS[v].n}แล้ว`, 'good'); return this.close(true); } break;
       case 'up': if (sim.upgrade(v)) snd = 'build'; break;
@@ -203,6 +209,8 @@ export class UI {
       case 'mix': { const r = sim.mix(this.lab.b, this.lab.a); if (r) { this.lab.res = r; this.lab.a = null; sfx('mix'); setTimeout(() => sfx(r.id ? 'good' : 'bad'), 480); if (r.id && !s.menu.includes(r.id)) this.toast('ได้สูตรใหม่ บอร์ดเต็มอยู่ ไปสลับเมนูที่แท็บบอร์ด'); this.render(true); return; } break; }
       case 'hire': if (sim.hire(v)) { snd = 'good'; this.toast('ยินดีต้อนรับเข้าทีม', 'good'); } break;
       case 'fire': if (sure !== v) { this.sure = v; break; } sim.fire(v); break;
+      case 'try': this.trial = v; break;
+      case 'deco': if (sim.decorate(this.tab, this.trial ?? '')) { snd = 'build'; this.app.view.spot(this.tab); } break;
       case 'prep': if (!this.prep.delete(v)) this.prep.add(v); break;
       case 'duel': if (sim.startDuel([...this.prep])) { sfx('good'); this.toast(`รับคำท้าแล้ว พรุ่งนี้เช้าดวลกับ${RIVALS[s.cup.k].n}`, 'good'); return this.close(true); } break;
       case 'mgr': { const [id, l] = v.split('|'); if (sim.hireManager(id, l)) { snd = 'good'; this.toast(`${MANAGERS[id].n}รับดูแล${this.short(l)}แล้ว`, 'good'); } break; }

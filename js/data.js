@@ -1,5 +1,6 @@
 // เนื้อหาทั้งหมดของเกม: ตัวเลข ข้อความ ตัวละคร (ไม่มีตรรกะเกมในไฟล์นี้)
 import * as B from './beach.js';
+import { DECO, SLOTS } from './deco.js';
 
 export const GEO = { STAIR: 96, RW: 216, WALL: 8, RH: 150, SLAB: 12, COLS: 4, MAXF: 4, WALK: -0.24, DOOR: 34 };
 export const DAY_LEN = 80, OPEN = 7, CLOSE = 21, NIGHT = 3.2;
@@ -296,7 +297,9 @@ for (const o of [TYPES, REGS]) for (const v of Object.values(o)) v.at = 'soi';
 for (const e of EVENTS) e.at = 'soi';
 for (const [o, b] of [[RECIPES, B.RECIPES], [ADDS, B.ADDS], [DUDS, B.DUDS], [ROOMS, B.ROOMS], [SAY, B.SAY], [PRAISE, B.PRAISE], [WHY, B.WHY], [FIX, B.FIX]]) Object.assign(o, b);
 for (const [o, b] of [[TYPES, B.TYPES], [REGS, B.REGS]]) for (const [k, v] of Object.entries(b)) o[k] = { ...v, at: 'beach' };
-EVENTS.push(...B.EVENTS.map(e => ({ ...e, at: 'beach' }))); LEGENDS.push(...B.LEGENDS);
+EVENTS.push(...B.EVENTS.map(e => ({ ...e, at: 'beach' }))); LEGENDS.push(...B.LEGENDS,
+  ['deco', 'ร้านนี้มีสไตล์', 'แต่งครบทั้งห้าจุดในสาขาเดียว', s => Object.keys(s.deco).length === Object.keys(SLOTS).length],
+  ['own', 'ช่างแต่งร้านเรียกพี่', 'ซื้อของแต่งร้านครบทุกชิ้น', s => s.own.length === Object.keys(DECO).length]);
 export const BEACH_QUESTS = B.QUESTS, BEACH_ADDS = Object.keys(B.ADDS);
 export const PLACE = { soi: 'สาขาซอยขมชื่น', beach: 'สาขาหาดหวานน้อย' };
 export { BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, SAIT, HAIR as BEACH_HAIR, ACC as BEACH_ACC } from './beach.js';
