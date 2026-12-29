@@ -1,4 +1,5 @@
 import { SHOP_NAMES, RECIPES, TYPES, REGS, PLACE } from './data.js';
+import { JURY_SAY } from './cup.js';
 import { Sim, newState, pick } from './sim.js';
 import { View } from './view.js';
 import { UI, hm } from './ui.js';
@@ -41,6 +42,9 @@ const app = {
         case 'sign': view.pop(e.x, e.f, 'sign'); break;
         case 'travel': { const s = this.sim.s; view.fx = []; view.cars = []; view.says.clear(); view.floors = s.floors; view.home(); ui.seenPost = s.feed[0]?.id || 0; sfx('good'); ui.toast(`เดินทางถึง${PLACE[s.loc]}แล้ว`, 'good'); if (e.first) ui.queue('arrive'); this.save(); break; }
         case 'saved': ui.queue('saved'); sfx('good'); break;
+        case 'invite': ui.queue('invite'); break;
+        case 'duel': ui.queue('duel', e); sfx(e.win ? 'good' : 'bad'); break;
+        case 'jury': view.pop(e.x, e.f, e.v > 0 ? `กรรมการ +${e.v}` : e.v < 0 ? `กรรมการ −${-e.v}` : 'กรรมการส่ายหน้า'); break;
         case 'day': this.save(); break;
       }
     }
@@ -48,7 +52,7 @@ const app = {
   tap(x, y) {
     if (!this.playing || this.ui.busy) return; const { sim, view, ui } = this, h = view.hit(sim, x, y); if (!h) return;
     if (h.dirty) { if (sim.wipe(h.dirty)) sfx('wipe'); } else if (h.c) {
-      const c = h.c; if (sim.smile(c.id)) { sfx('smile'); view.pop(c.x, c.f, 'heart'); view.say(c.id, pick(['โอ๊ย ใจเย็นลงเลย', 'ยิ้มสวยนะเนี่ย', 'รอได้ค่ะ รอได้', 'เห็นแก่รอยยิ้มนะ'])); } else { sfx('tap'); const n = c.reg ? REGS[c.reg].n : TYPES[c.type].n; view.say(c.id, c.st === 'sit' ? `${n}: ${RECIPES[c.drink].n}` : c.angry ? 'ไม่รอแล้ว!' : c.st === 'pose' ? 'ขออีกรูปนะ' : c.smiled ? 'ยังรออยู่นะ' : n); }
+      const c = h.c; if (sim.smile(c.id)) { sfx('smile'); view.pop(c.x, c.f, 'heart'); view.say(c.id, pick(c.jury ? JURY_SAY : ['โอ๊ย ใจเย็นลงเลย', 'ยิ้มสวยนะเนี่ย', 'รอได้ค่ะ รอได้', 'เห็นแก่รอยยิ้มนะ'])); } else { sfx('tap'); const n = c.reg ? REGS[c.reg].n : c.jury ? 'กรรมการ (มั้ง)' : TYPES[c.type].n; view.say(c.id, c.st === 'sit' ? `${n}: ${RECIPES[c.drink].n}` : c.angry ? 'ไม่รอแล้ว!' : c.st === 'pose' ? 'ขออีกรูปนะ' : c.smiled ? 'ยังรออยู่นะ' : n); }
     } else if (h.key) { sfx('tap'); ui.open(sim.s.rooms[h.key] ? 'room' : 'slot', h.key); } else if (h.cup) { sfx('tap'); ui.open('money'); }
     this.flush();
   },

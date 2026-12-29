@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
-import { Sim, newState, setRng, staffCap, menuCap, rentOf, floorCost, here } from '../js/sim.js';
-import { ROOMS, RECIPES, BASES, ADDS, FLOOR_COST, DEED, GEO, TYPES, REGS, EVENTS, SAY, WHY, FIX, DUDS, BRANCH_COST, BEACH_ADDS, MGR_FEE } from '../js/data.js';
+import { Sim, newState, setRng, staffCap, menuCap, rentOf, floorCost, here, neighbors } from '../js/sim.js';
+import { ROOMS, RECIPES, BASES, ADDS, FLOOR_COST, DEED, GEO, TYPES, REGS, EVENTS, SAY, WHY, FIX, DUDS, BRANCH_COST, BEACH_ADDS, MGR_FEE, PRICE_STEPS } from '../js/data.js';
+import { RIVALS, CUP_FEE, PREP_COST } from '../js/cup.js';
 
 // ── ข้อมูลอ้างอิงกันถูกต้อง ──
 const mixes = Object.values(RECIPES).map(r => r.mix);
@@ -19,12 +20,30 @@ const mul = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Mat
 const SEA = ['shower', 'hammock', 'toilet', 'deck', 'grill', 'hammock', 'surf', 'deck', 'deck', 'bakery', 'hammock', 'deck', 'seats', 'deck'];
 const PLAN = ['toilet', 'seats', 'bakery', 'work', 'seats', 'photo', 'cat', 'garden', 'seats', 'roast', 'stage', 'garden', 'work', 'cat'];
 
+// บอทชิงถ้วย: อ่านโจทย์แล้วปรับร้าน แพ้แล้วลงแรงเพิ่ม (care = จำนวนครั้งที่แพ้คู่นี้ + ความตั้งใจ)
+function cupBot(sim, skill) {
+  const s = sim.s, u = s.cup, D = RIVALS[u.k]; if (sim.night) return;
+  if (u.on) { if (D.both && s.clock > 19.5 && s.day === u.on.from + 1 && !u.on.moved) { u.on.moved = 1; sim.travel(); } return; }
+  if (u.tk !== u.k) { u.tk = u.k; u.lost0 = u.lost; } const care = u.lost - u.lost0 + skill - 1;
+  if (s.loc !== 'beach' && !D.both) { sim.travel(); return; }
+  while (s.staff.length < staffCap(s) && s.cands.length) sim.hire(s.cands[0].id); for (const w of s.staff) if (w.mood < 40) sim.treat(w.id);
+  if (D.id === 'secret') for (const m of Object.values(RECIPES).filter(r => r.tags.includes('weird')).map(r => r.mix).slice(0, 4 + care * 2)) if (!s.tried[m]) sim.mix(...m.split('+'));
+  if (D.id === 'white' && care > 0 && !u.fixed) {
+    u.fixed = 1; for (const [key, r] of Object.entries(s.rooms)) if (['grill', 'toilet'].includes(r.k)) sim.sell(key);
+    const free = []; for (let f = 0; f < s.floors; f++) for (let c = 0; c < GEO.COLS; c++) if (!s.rooms[`${f},${c}`]) free.push(`${f},${c}`);
+    const near = key => neighbors(key).filter(n => ROOMS[s.rooms[n]?.k]?.seats).length; free.sort((a, b) => near(a) - near(b)); if (free.length) { sim.build(free[0], 'toilet'); for (const key of free.slice(1)) sim.build(key, neighbors(key).includes(free[0]) ? 'bakery' : 'seats'); }
+  }
+  const val = { quick: k => RECIPES[k].p, secret: k => RECIPES[k].tags.includes('weird') ? 999 : RECIPES[k].p }[D.id] || (k => RECIPES[k].tags.includes('weird') ? 0 : RECIPES[k].p);
+  s.menu = [...s.known].sort((a, b) => val(b) - val(a)).slice(0, menuCap(s)); s.price = {}; if (D.id === 'quick') for (const k of s.menu) s.price[k] = Math.min(PRICE_STEPS.length - 1, 2 + care);
+  sim.startDuel(care > 0 && s.money > CUP_FEE + PREP_COST * 2 + 4000 ? ['flow', 'happy'] : []);
+}
 function play(seed, skill, maxDay = 220) {
   let deed; const rng = mul(seed); setRng(rng); const sim = new Sim(newState('บอท')), s = sim.s, log = {}; let maxCs = 0;
   const mark = k => { log[k] ??= s.day; };
   const act = () => {
     if (s.qready) sim.claim();
     if (skill === 0) return; // บอทไม่ทำอะไรเลย
+    if (s.cup) return cupBot(sim, skill);
     if (s.owned && !s.park && s.money > BRANCH_COST + 1500) { sim.openBranch(); mark('เปิดสาขาหาด'); return; }
     if (skill > 1 && s.park && !sim.night && s.clock > 19.5 && (s.loc === 'soi' || s.park.away >= 9)) { sim.travel(); return; }
     const sea = s.loc === 'beach', plan = sea ? SEA : PLAN, boss = process.env.MGR ?? ['tidy', 'chat', 'calm'][seed % 3];
@@ -42,17 +61,16 @@ function play(seed, skill, maxDay = 220) {
     if (!s.owned) if (built >= PLAN.length || (built > 9 && s.day > 50)) { if (s.money > DEED + keep) { sim.buyDeed(); mark('ซื้อตึก'); } }
     if (skill > 1) { for (const c of sim.cs) if (rng() < 0.3) sim.smile(c.id); for (const k of [...sim.dirty.keys()]) if (rng() < 0.5) sim.wipe(k); const p = s.feed.find(x => x.why && !x.re); if (p) sim.reply(p.id, ['sorry', 'sassy', 'coupon'][Math.floor(rng() * 3)]); }
   };
-  let i = 0; const daily = [], lost = [], sea = [];
-  while (s.day <= maxDay && !s.over && !s.saved) {
+  let i = 0; const daily = [], lost = [], sea = [], duels = [];
+  while (s.day <= maxDay && !s.over && !s.cup?.champ) {
     sim.tick(0.1); if (i++ % 20 === 0) act();
     maxCs = Math.max(maxCs, sim.cs.length);
-    for (const o of sim.out.splice(0)) { if (o.type === 'event') sim.choose(o.e, Math.floor(rng() * o.e.c.filter(c => !c.cond || c.cond(s)).length)); if (o.type === 'dayEnd') { if (o.loc === 'beach') sea.push({ inc: o.inc, net: o.inc - o.cost, lost: o.lost / Math.max(1, o.lost + o.cups), branch: o.branch, signs: s.signs, w: (o.day - 1) % 7 >= 5 }); else if (!s.park) { daily.push(o.inc); lost.push(o.lost / Math.max(1, o.lost + o.cups)); } }
-      if (o.type === 'win') deed = structuredClone({ stars: s.stars, fame: s.fame, loans: s.loans, regs: s.regs, legends: s.legends, lastTally: s.lastTally }); if (o.type === 'saved') mark('รักษาหาดได้'); }
+    for (const o of sim.out.splice(0)) { if (o.type === 'event') sim.choose(o.e, Math.floor(rng() * o.e.c.filter(c => !c.cond || c.cond(s)).length)); if (o.type === 'dayEnd') { if (s.saved) continue; if (o.loc === 'beach') sea.push({ inc: o.inc, net: o.inc - o.cost, lost: o.lost / Math.max(1, o.lost + o.cups), branch: o.branch, signs: s.signs, w: (o.day - 1) % 7 >= 5 }); else if (!s.park) { daily.push(o.inc); lost.push(o.lost / Math.max(1, o.lost + o.cups)); } }
+      if (o.type === 'win') deed = structuredClone({ stars: s.stars, fame: s.fame, loans: s.loans, regs: s.regs, legends: s.legends, lastTally: s.lastTally }); if (o.type === 'saved') { mark('รักษาหาดได้'); log.rich = Math.round(s.money); } if (o.type === 'duel') { duels.push([o.k, +o.win, Math.round(o.mine / o.goal * 100)]); if (o.champ) mark('ได้ถ้วย'); } }
     assert(Number.isFinite(s.money) && Number.isFinite(s.stars) && Number.isFinite(s.fame), 'ค่าเพี้ยน');
     assert(sim.taken.size <= sim.seatList().length, 'ที่นั่งรั่ว');
   }
-  if (s.saved) mark('รักษาหาดได้');
-  return { log, s: JSON.parse(JSON.stringify(s)), at: deed || s, daily, lost, maxCs, sea };
+  return { log, s: JSON.parse(JSON.stringify(s)), at: deed || s, daily, lost, maxCs, sea, duels };
 }
 if (!isMainThread) { parentPort.postMessage(workerData.map(j => { return { ...j, ...play(j.seed, j.skill) }; })); process.exit(); }
 
@@ -64,7 +82,7 @@ const out = {};
 for (const [skill, name] of [[0, 'ไม่ทำอะไร'], [1, 'เล่นธรรมดา'], [2, 'เล่นตั้งใจ']]) {
   const g = all.filter(x => x.skill === skill); out[skill] = g;
   console.log(`\n== ${name} == ชนะ ${g.filter(x => x.s.owned).length}/${N} · เจ๊ง ${g.filter(x => x.s.over).length}/${N}`);
-  const keys = [...new Set(g.flatMap(x => Object.keys(x.log)))];
+  const keys = [...new Set(g.flatMap(x => Object.keys(x.log)))].filter(k => k !== 'rich');
   console.log(keys.map(k => `${k}: วัน ${med(g.map(x => x.log[k] ?? 999))}`).join(' · '));
   console.log('รายได้/วัน', [1, 3, 7, 14, 21, 30, 40, 50, 60].map(d => `ว${d}=${med(g.map(x => Math.round(x.daily[d - 1] ?? -1)))}`).join(' '));
   console.log('เดินหนี %', [3, 7, 14, 21, 30, 40, 50].map(d => `ว${d}=${med(g.map(x => Math.round((x.lost[d - 1] ?? 0) * 100)))}`).join(' '));
@@ -74,7 +92,9 @@ for (const [skill, name] of [[0, 'ไม่ทำอะไร'], [1, 'เล่�
     const d = x => x.log['รักษาหาดได้'] - x.log['เปิดสาขาหาด'], q = f => [2, 6, 10, 15, 20, 25, 30, 40].map(i => `ว${i}=${med(g.filter(x => x.sea[i - 1]).map(x => Math.round(f(x.sea[i - 1]))).concat(g.some(x => x.sea[i - 1]) ? [] : [-1]))}`).join(' ');
     console.log(`หาด: รักษาได้ ${g.filter(x => x.s.saved).length}/${g.filter(x => x.log['เปิดสาขาหาด']).length} ใช้ ${med(g.filter(x => x.s.saved).map(d).concat(g.some(x => x.s.saved) ? [] : [999]))} วัน หลังซื้อตึก ${med(g.filter(x => x.log['เปิดสาขาหาด']).map(x => x.log['เปิดสาขาหาด'] - x.log['ซื้อตึก']))} วันถึงเปิด`);
     console.log('  รายได้', q(x => x.inc), '\n  กำไร', q(x => x.net), '\n  เงินจากซอย', q(x => x.branch), '\n  ลายเซ็น', q(x => x.signs), '\n  เดินหนี%', q(x => x.lost * 100));
-    console.log('  ดาว', med(g.map(x => x.s.stars)).toFixed(2), 'ชื่อเสียง', med(g.map(x => x.s.fame)).toFixed(0), 'ประจำ', med(g.map(x => Object.keys(x.s.regs).length)), 'เงิน', med(g.map(x => Math.round(x.s.money))), 'ห้อง', med(g.map(x => Object.keys(x.s.rooms).length)), 'บ่น', Object.entries(Object.keys(g[0].s.tally).length ? g[0].s.tally : g[0].s.lastTally).sort((a, b) => b[1] - a[1]).slice(0, 7).map(x => x.join('×')).join(' '));
+    console.log('  ดาว', med(g.map(x => x.s.stars)).toFixed(2), 'ชื่อเสียง', med(g.map(x => x.s.fame)).toFixed(0), 'ประจำ', med(g.map(x => Object.keys(x.s.regs).length)), 'เงิน', med(g.map(x => x.log.rich ?? 0)), 'ห้อง', med(g.map(x => Object.keys(x.s.rooms).length)), 'บ่น', Object.entries(Object.keys(g[0].s.tally).length ? g[0].s.tally : g[0].s.lastTally).sort((a, b) => b[1] - a[1]).slice(0, 7).map(x => x.join('×')).join(' '));
+    const c = g.filter(x => x.s.saved), up = c.filter(x => x.s.cup?.champ);
+    console.log(`ถ้วย: ได้ ${up.length}/${c.length} ใช้ ${med(up.map(x => x.log['ได้ถ้วย'] - x.log['รักษาหาดได้']))} วัน เงินเหลือ ${med(up.map(x => Math.round(x.s.money)))} · ` + RIVALS.map((D, k) => { const d = c.flatMap(x => x.duels.filter(q => q[0] === k)), first = c.map(x => x.duels.find(q => q[0] === k)).filter(Boolean); return `${D.n} ชนะครั้งแรก ${Math.round(first.filter(q => q[1]).length / first.length * 100)}% รวม ${d.length} นัด แต้ม ${med(first.map(q => q[2]))}%`; }).join(' · '));
   }
 }
 if (!process.argv.includes('--tune')) {
@@ -86,5 +106,6 @@ if (!process.argv.includes('--tune')) {
   const sea = g => { const o = g.filter(x => x.log['เปิดสาขาหาด']), w = o.filter(x => x.s.saved).map(x => x.log['รักษาหาดได้'] - x.log['เปิดสาขาหาด']); return { open: o.length, won: w.length, days: med(w) }; };
   for (const k of [1, 2]) { const q = sea(out[k]); assert(q.won >= q.open * 0.9 && q.days >= 18 && q.days <= 45, 'สาขาหาดยาก/ง่ายไป ' + JSON.stringify(q)); }
   const we = all.flatMap(x => x.sea.flatMap((d, i) => i > 7 && d.w && !x.sea[i - 1].w ? d.inc / med(x.sea.slice(i - 5, i).map(q => q.inc)) : [])); assert(we.length > N && med(we) > 1.2, 'วันหยุดที่หาดต้องขายดีกว่าวันธรรมดา: ' + med(we));
+  for (const k of [1, 2]) { const c = out[k].filter(x => x.s.saved), up = c.filter(x => x.s.cup?.champ), d = med(up.map(x => x.log['ได้ถ้วย'] - x.log['รักษาหาดได้'])); assert(up.length >= c.length * 0.85 && d >= 15 && d <= 50, `ถ้วยยาก/ง่ายไป ${up.length}/${c.length} ${d} วัน`); }
   console.log('\nผ่านทุกข้อ');
 }

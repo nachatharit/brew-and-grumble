@@ -1,5 +1,6 @@
 // ตรรกะเกมล้วน ไม่แตะ DOM รันใน node ได้ (ดู test/balance.mjs)
 import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
+import { RIVALS, CUP_FEE, PREP_COST, JURY, HALF, HARDER } from './cup.js';
 
 let R = Math.random;
 export const setRng = f => { R = f; };
@@ -59,7 +60,16 @@ export const rentAll = s => rentOf(s) + (s.park ? rentOf({ ...s, ...s.park }) : 
 export const upkeep = s => Object.values(s.rooms).reduce((a, r) => a + ROOMS[r.k].up[r.lv - 1], 0);
 export const wages = s => s.staff.reduce((a, w) => a + w.wage, 0);
 export const researchCost = s => perk(s, 'fern') ? RESEARCH / 2 : RESEARCH;
-const buff = (s, k, d = 1) => s.buffs.reduce((a, b) => { const v = BUFFS[b.k][1][k]; return v === undefined ? a : k === 'score' ? a + v : a * v; }, d);
+/* ── ถ้วยบ่นทองคำ: s.cup = { k: ถึงคู่ไหน, season, champ: ได้ถ้วยกี่ใบ, lost, run: แต้มวันนี้, prac: แต้มวันล่าสุดของแต่ละสาขา, on: การดวลที่กำลังแข่ง } ── */
+export const dueling = s => !!s.cup?.on && s.day >= s.cup.on.from;
+export const beaten = (s, id) => !!s.cup && (s.cup.champ > 0 || RIVALS.findIndex(r => r.id === id) < s.cup.k);
+export const cupGoal = s => Math.round(RIVALS[s.cup.k].goal * (1 + (s.cup.season - 1) * HARDER));
+export function duelScore(s) { // [แต้มเรา, แต้มคู่แข่งถึงตอนนี้] คู่แข่งเก็บแต้มสม่ำเสมอไปจนถึงเป้า
+  const o = s.cup.on, D = RIVALS[s.cup.k], cap = D.both ? Math.ceil(o.goal * HALF) : Infinity, part = clamp((s.day - o.from + clamp((s.clock - OPEN) / (CLOSE - OPEN), 0, 1)) / D.days, 0, 1);
+  return [Math.max(0, Math.min(cap, o.soi) + Math.min(cap, o.beach)), Math.round(o.goal * (dueling(s) ? part : 0))];
+}
+const hates = (s, T, tags) => tags.some(t => T.hates.includes(t) && !(t === 'weird' && beaten(s, 'secret')));
+const buff = (s, k, d = 1) => [...new Set([...s.buffs.map(b => b.k), ...(dueling(s) ? s.cup.on.prep : [])])].reduce((a, id) => { const v = BUFFS[id][1][k]; return v === undefined ? a : k === 'score' ? a + v : a * v; }, d);
 export const neighbors = key => { const [f, c] = key.split(',').map(Number); return [`${f},${c - 1}`, `${f},${c + 1}`, `${f - 1},${c}`, `${f + 1},${c}`]; };
 export function vibe(s, key, k = s.rooms[key]?.k) {
   let smell = 0, noise = 0, smoke = 0;
@@ -77,7 +87,7 @@ export class Sim {
   }
   // สถานะสำหรับเซฟ: กลับมาที่เวลาเดิมของวัน คนที่ยังรออยู่จะเดินเข้าร้านใหม่ คนที่ได้แก้วแล้วถือว่ากลับไปแล้ว
   snapshot() {
-    const s = this.s, wait = this.cs.filter(c => ['in', 'queue', 'wait'].includes(c.st)).map(c => ({ at: s.clock, type: c.type, reg: c.reg }));
+    const s = this.s, wait = this.cs.filter(c => ['in', 'queue', 'wait'].includes(c.st)).map(c => ({ at: s.clock, type: c.type, reg: c.reg, jury: c.jury }));
     return { ...s, run: { sched: [...wait, ...this.sched], evAt: this.evAt, night: this.night > 0 } };
   }
   emit(type, data = {}) { this.out.push({ type, ...data }); }
@@ -99,7 +109,7 @@ export class Sim {
     this.crew.forEach((a, i) => Object.assign(a, { x: roomX(0) + 128 + i * 17, f: 0, path: [], st: 'idle', slot: i }));
     // ตารางลูกค้าของวัน
     const starF = clamp(0.55 + (s.stars - 3) * 0.45, 0.3, 1.35);
-    const sea = s.loc === 'beach', n = Math.round((16 + s.fame * 0.54) * starF * (s.weather === 'rain' ? (sea ? 0.55 : 0.72) : 1) * (sea ? (w ? 1.55 : 0.8 * (perk(s, 'koi') ? 1.25 : 1)) : 1) * (perk(s, 'tong') ? 1.08 : 1) * buff(s, 'flow') * rand(0.9, 1.1));
+    const sea = s.loc === 'beach', n = Math.round((16 + s.fame * 0.54) * starF * (s.weather === 'rain' ? (sea ? 0.55 : 0.72) : 1) * (sea ? (w ? 1.55 : 0.8 * (perk(s, 'koi') ? 1.25 : 1)) : 1) * (perk(s, 'tong') ? 1.08 : 1) * buff(s, 'flow') * (dueling(s) ? RIVALS[s.cup.k].crowd : 1) * rand(0.9, 1.1));
     const types = Object.keys(TYPES).filter(k => here(s, TYPES[k])); this.sched = [];
     for (let i = 0; i < n; i++) {
       const type = weighted(types, k => { const T = TYPES[k]; let v = T.w * (w ? T.we || 1 : T.wd || 1); for (const [rk, d] of Object.entries(ROOMS)) if (d.draws?.includes(k) && s.count[rk]) v *= 1.45; if (k === 'student' && perk(s, 'fern')) v *= 1.4; return v; });
@@ -107,6 +117,7 @@ export class Sim {
       this.sched.push({ at: rand(hr[0], hr[1]), type });
     }
     for (const [id, g] of Object.entries(REGS)) if (here(s, g) && g.cond(s) && R() < (s.regs[id] ? 0.62 : 0.9)) this.sched.push({ at: rand(9, 17), type: g.type, reg: id });
+    if (dueling(s)) for (const at of [rand(8, 11), rand(11, 15), rand(15, 18.5)]) this.sched.push({ at, type: pick(types), jury: true });
     if (s.day === 1) for (const at of [7.02, 7.15, 7.5, 7.9]) this.sched.push({ at, type: pick(['office', 'auntie', 'student']) }); // วันแรกเปิดมาต้องมีคนเลย
     this.sched.sort((a, b) => a.at - b.at);
     this.evAt = s.day >= 2 && (s.day - s.lastEvent > 1 || R() < 0.55) ? rand(10, 17) : 99;
@@ -126,7 +137,7 @@ export class Sim {
     for (const r of Object.values(s.rooms)) { const f = ROOMS[r.k].fame; if (f) this.addFame(f[r.lv - 1]); if (r.k === 'toilet' && r.lv > 1) this.addFame(0.3); }
     const load = s.today.cups / Math.max(1, this.crew.length);
     for (const w of [...s.staff]) {
-      if (!w.off) w.mood = clamp(w.mood - (1.5 + load * 0.16) * (TRAITS[w.tr].tire || 1) + (s.count.cat ? 2 : 0), 0, 100);
+      if (!w.off) w.mood = clamp(w.mood - (1.5 + load * 0.16) * (TRAITS[w.tr].tire || 1) * (s.cup?.champ ? 0.5 : 1) + (s.count.cat ? 2 : 0), 0, 100);
       if (w.mood < 12 && R() < 0.5) { s.staff = s.staff.filter(x => x !== w); s.stats.quit = (s.stats.quit || 0) + 1; this.emit('toast', { t: `${w.name}ลาออก ทิ้งโน้ตว่า “ขอไปหาตัวเองที่เชียงใหม่”`, bad: 1 }); }
     }
     s.buffs = s.buffs.map(b => ({ ...b, d: b.d - 1 })).filter(b => b.d > 0);
@@ -135,6 +146,7 @@ export class Sim {
     if (s.loc === 'beach' && perk(s, 'dan')) this.addFame(1);
     const branch = parkPay(s); let signs = 0; if (s.park) { s.money += branch; s.week.branch = (s.week.branch || 0) + branch; s.park.away++; signs = this.managerNight(); }
     this.emit('dayEnd', { ...s.today, branch, signs, day: s.day, loc: s.loc });
+    if (s.cup) { s.cup.prac[s.loc] = s.cup.run; s.cup.run = 0; if (s.cup.on && s.day === s.cup.on.from + RIVALS[s.cup.k].days - 1) this.endDuel(); }
     if (s.day % 7 === 0) this.weekEnd();
     s.day++;
   }
@@ -200,7 +212,7 @@ export class Sim {
     const q = this.cs.filter(c => c.st === 'queue' || c.st === 'in').length;
     if (q >= 11) { this.s.today.lost++; this.count('wait'); return; }
     const side = R() < 0.5 ? -1 : 1, g = e.reg && REGS[e.reg];
-    const c = { id: this.uid++, type: e.type, reg: e.reg, look: g ? g.look : makeLook(e.type), x: side < 0 ? -140 : rand(420, 1000), f: GEO.WALK, path: [], st: 'in', waited: 0, sp: rand(88, 108) * (e.type === 'rider' ? 1.3 : e.type === 'auntie' ? 0.85 : 1), dir: -side, seed: R() * 9, dz: rand(0, 5) };
+    const c = { id: this.uid++, type: e.type, reg: e.reg, jury: e.jury, look: g ? g.look : e.jury ? { ...makeLook(e.type), acc: 'fake' } : makeLook(e.type), x: side < 0 ? -140 : rand(420, 1000), f: GEO.WALK, path: [], st: 'in', waited: 0, sp: rand(88, 108) * (e.type === 'rider' ? 1.3 : e.type === 'auntie' ? 0.85 : 1), dir: -side, seed: R() * 9, dz: rand(0, 5) };
     this.cs.push(c); this.requeue();
   }
   requeue() { // ถึงก่อนได้ก่อน: คนที่ยืนในคิวแล้วมาก่อนคนที่ยังเดินมา
@@ -212,7 +224,7 @@ export class Sim {
     if (g && s.menu.includes(g.fav)) return g.fav;
     const L = k => RECIPES[k].tags.filter(t => T.likes.includes(t)).length;
     c.missing = !s.menu.some(k => L(k));
-    return weighted(s.menu, k => { const d = RECIPES[k]; return (0.5 + L(k) * 1.6 - (d.tags.some(t => T.hates.includes(t)) ? 0.45 : 0)) * (d.tags.includes('ice') ? se.ice * (s.weather === 'hot' ? 1.4 : 1) : 1) * (d.tags.includes('hot') ? se.hot * (s.weather === 'rain' ? 1.5 : 1) : 1) / (1 + (PRICE_STEPS[s.price[k] ?? 1][0] - 1) * T.cheap); });
+    return weighted(s.menu, k => { const d = RECIPES[k]; return (0.5 + L(k) * 1.6 - (hates(s, T, d.tags) ? 0.45 : 0)) * (d.tags.includes('ice') ? se.ice * (s.weather === 'hot' ? 1.4 : 1) : 1) * (d.tags.includes('hot') ? se.hot * (s.weather === 'rain' ? 1.5 : 1) : 1) / (1 + (PRICE_STEPS[s.price[k] ?? 1][0] - 1) * T.cheap); });
   }
   seatList() { const out = []; for (const [key, r] of Object.entries(this.s.rooms)) { const d = ROOMS[r.k]; if (!d.seats) continue; for (let i = 0; i < d.seats[r.lv - 1]; i++) out.push({ id: `${key}:${i}`, key, r, d, x: roomX(+key.split(',')[1]) + d.pos[i], f: +key.split(',')[0] }); } return out; }
   findSeat(c) {
@@ -279,7 +291,7 @@ export class Sim {
   }
   judge(c) {
     const s = this.s, T = TYPES[c.type], d = RECIPES[c.drink], P = []; const add = (k, v) => v && P.push([k, v]);
-    const L = d.tags.filter(t => T.likes.includes(t)).length, H = d.tags.some(t => T.hates.includes(t));
+    const L = d.tags.filter(t => T.likes.includes(t)).length, H = hates(s, T, d.tags);
     add('taste', (L ? Math.min(0.75, 0.42 * L) : -0.12) - (H ? 0.55 : 0) + mastery(s, c.drink) * 0.08 + (c.by?.quality || 0) + (c.roast ? 0.12 : 0));
     if (c.missing) add('missing', -0.5);
     if (c.wrong) add('wrong', -0.9);
@@ -290,7 +302,7 @@ export class Sim {
       const r = c.seat.r, v = vibe(s, c.seat.key);
       add(r.k === 'cat' ? 'cat' : 'cozy', c.seat.d.comfort[r.lv - 1] + (T.room === r.k ? 0.15 : 0));
       add('smell', v.smell > 0 ? 0.2 * v.smell : 0.4 * v.smell);
-      add('noise', -v.noise * T.quiet * 0.42); add('smoke', -0.35 * v.smoke); add('view', (c.seat.d.view || 0) * c.seat.f);
+      add('noise', -v.noise * T.quiet * (beaten(s, 'white') ? 0.21 : 0.42)); add('smoke', -0.35 * v.smoke); add('view', (c.seat.d.view || 0) * c.seat.f);
       if (!c.seat.f && flooded(s) && !perk(s, 'anchor')) add('tide', -0.6);
       if (T.sand) add(s.count.shower ? 'rinse' : 'sand', s.count.shower ? 0.15 : -0.55);
       if (r.k === 'garden') add(season(s).ice > 1.5 ? 'hot' : 'cozy', season(s).ice > 1.5 ? -0.5 : 0.2);
@@ -310,6 +322,7 @@ export class Sim {
       if (!why && hi && PRAISE[hi[0]]) { why = hi[0]; good = true; }
     }
     if (why && !good) this.count(why);
+    if (s.cup) this.cupPoint(c, score, !!why && !good);
     c.score = score; c.mood = score >= 4 ? 1 : score < 2.8 ? -1 : 0;
     s.stars += (score - s.stars) * 0.022; if (s.loc === 'beach' && !s.saved && score >= 3.9) this.sign(R() < (perk(s, 'win') ? 0.3 : 0) ? 2 : 1, c);
     this.addFame((score - 3.25) * 0.085 * (T.famous || 1));
@@ -319,6 +332,19 @@ export class Sim {
     if (c.mood) this.emit('mood', { x: c.x, f: c.f, m: c.mood });
   }
   sign(n, c) { const s = this.s; s.signs = Math.max(0, s.signs + n); if (c) this.emit('sign', { x: c.x, f: c.f }); if (s.signs >= SIGN_GOAL && !s.saved) { s.saved = true; this.emit('saved'); } }
+  cupPoint(c, score, bad) { // นับแต้มตามโจทย์ของคู่แข่งคนถัดไปเสมอ นอกเวลาดวลเป็นการซ้อม
+    const s = this.s, u = s.cup, v = RIVALS[u.k].pt({ price: c.cup ? c.price : 0, weird: !!c.drink && RECIPES[c.drink].tags.includes('weird'), score, bad }) * (c.jury ? JURY : 1);
+    u.run += v; if (!dueling(s)) return; u.on[s.loc] += v; if (c.jury) this.emit('jury', { x: c.x, f: c.f, v });
+  }
+  startDuel(prep) { // เริ่มแข่งเช้าวันถัดไป ที่สาขาไหนก็ได้
+    const s = this.s, u = s.cup; if (!u || u.on || !this.pay(CUP_FEE + prep.length * PREP_COST)) return false;
+    u.on = { from: this.night > 0 ? s.day : s.day + 1, soi: 0, beach: 0, goal: Math.round(cupGoal(s) * rand(0.95, 1.05)), prep }; return true;
+  }
+  endDuel() {
+    const s = this.s, u = s.cup, k = u.k, D = RIVALS[k], [mine] = duelScore(s), { goal, soi, beach } = u.on, win = mine >= goal; u.on = null;
+    if (win) { s.money += D.prize; u.prac = {}; if (++u.k === RIVALS.length) { u.k = 0; u.champ++; u.season++; } } else u.lost++;
+    this.emit('duel', { k, win, mine, goal, soi, beach, champ: win && k === RIVALS.length - 1 });
+  }
   post(p) { const s = this.s; p.id = s.nextId++; s.feed.unshift(p); s.feed = s.feed.slice(0, 40); this.emit('post', { p }); }
   heart(c, score) {
     const s = this.s, first = !s.regs[c.reg], r = s.regs[c.reg] ||= { h: 0, ch: 0 };
@@ -330,7 +356,7 @@ export class Sim {
   /* ── ทีมงาน ── */
   tickCrew(dt) {
     const s = this.s, cap = s.rooms['0,0'].lv, base = roomX(0) + 122;
-    const sp = 1.5 * (perk(s, 'wit') ? 1.1 : 1) * buff(s, 'brew');
+    const sp = 1.5 * (perk(s, 'wit') ? 1.1 : 1) * (beaten(s, 'quick') ? 1.08 : 1) * buff(s, 'brew');
     let brewing = this.crew.filter(a => a.st === 'brew').length;
     for (const a of this.crew) {
       const there = this.move(a, dt, 105);
@@ -344,7 +370,7 @@ export class Sim {
   }
 
   /* ── การกระทำของผู้เล่น ── */
-  smile(id) { const c = this.cs.find(x => x.id === id), s = this.s; if (!c || c.smiled || !['in', 'queue', 'wait'].includes(c.st)) return false; c.smiled = true; c.waited *= 0.6; s.stats.smiles = (s.stats.smiles || 0) + 1; return true; }
+  smile(id) { const c = this.cs.find(x => x.id === id), s = this.s; if (!c || c.smiled || !['in', 'queue', 'wait'].includes(c.st)) return false; c.smiled = true; c.waited *= 0.6; if (c.jury) s.stats.jury = (s.stats.jury || 0) + 1; s.stats.smiles = (s.stats.smiles || 0) + 1; return true; }
   wipe(id) { const d = this.dirty.get(id); if (!d) return false; this.dirty.delete(id); const s = this.s; s.stats.cleaned = (s.stats.cleaned || 0) + 1; this.earn(5, 1); this.emit('pop', { x: d.x, f: d.f, t: '+5' }); return true; }
   canBuild(key, k) { const [f] = key.split(',').map(Number), d = ROOMS[k]; return !d.fixed && !this.s.rooms[key] && f < this.s.floors && f >= (d.minF || 0) && here(this.s, d); }
   build(key, k) { const s = this.s; if (!this.canBuild(key, k) || !this.pay(ROOMS[k].cost[0])) return false; s.rooms[key] = { k, lv: 1 }; s.stats.built = (s.stats.built || 0) + 1; recount(s); this.noisy(); return true; }
@@ -390,6 +416,7 @@ export class Sim {
   }
   checkGoals() {
     const s = this.s, q = questsOf(s)[s.quest];
+    if (s.saved && !s.cup && s.legends.saved < s.day && !(this.night > 0)) { s.cup = { k: 0, season: 1, champ: 0, lost: 0, run: 0, prac: {}, on: null }; this.emit('invite'); }
     if (q && !s.qready && q.v(s) >= q.n) { s.qready = true; this.emit('quest'); }
     for (const [id, n, , f] of LEGENDS) if (!s.legends[id] && f(s)) { s.legends[id] = s.day; this.emit('legend', { n }); }
   }

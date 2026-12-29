@@ -68,6 +68,16 @@ export function giantBottle(g, x, y, lvl, t, label) { // ขวดยักษ�
   });
 }
 
+export function trophy(g, x, y, n, t) { // ถ้วยบ่นทองคำบนหลังคา: ปากบ่นอยู่กลางถ้วย
+  at(g, x, y, () => {
+    pb(g, -26, -14, 52, 14, C.plum, 3); text(g, n > 1 ? `แชมป์ ${n} สมัย` : 'แชมป์', 0, -7, 8, C.gold, { max: 46 }); box(g, -5, -30, 10, 18, '#d99a1e'); box(g, -13, -19, 26, 6, C.gold, 3);
+    for (const d of [-1, 1]) { g.strokeStyle = '#d99a1e'; g.lineWidth = 5; g.beginPath(); g.arc(d * 25, -58, 11, 0, Math.PI * 2); g.stroke(); }
+    const b = new Path2D('M-27 -76 L27 -76 Q28 -34 0 -28 Q-28 -34 -27 -76Z'); g.save(); g.translate(3, 3); g.fillStyle = SH; g.fill(b); g.restore(); g.fillStyle = C.gold; g.fill(b); box(g, -30, -80, 60, 7, '#ffd97a', 3); box(g, -20, -70, 5, 26, 'rgba(255,255,255,.45)', 3);
+    path(g, 'M-13 -62 l7 3 M13 -62 l-7 3', C.plum, 2.6); path(g, 'M-7 -46 q7 -6 14 0', C.plum, 2.8); circ(g, -8, -55, 2.2, C.plum); circ(g, 8, -55, 2.2, C.plum);
+    for (let i = 0; i < 3; i++) { const k = (t * .3 + i / 3) % 1; g.globalAlpha = Math.sin(k * Math.PI); circ(g, -22 + i * 22, -88 - i % 2 * 8, 2.4, '#fff3b0'); g.globalAlpha = 1; }
+  });
+}
+
 /* ───────── คน ───────── */
 const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
 export function person(g, L, x, y, o = {}) { // จุดอ้างอิง: กลางเท้า สูง ~62
@@ -96,6 +106,7 @@ export function person(g, L, x, y, o = {}) { // จุดอ้างอิง: 
     if (m < 0) { line(g, [-5 + ex, hy - 3.4, -1.6 + ex, hy - 2], C.plum, 1.3); line(g, [6 + ex, hy - 3.4, 2.6 + ex, hy - 2], C.plum, 1.3); }
     circ(g, -6.4 + ex, hy + 4.4, 2.1, 'rgba(233,100,90,.32)', 1.5); circ(g, 7 + ex * .6, hy + 4.4, 2.1, 'rgba(233,100,90,.32)', 1.5);
     path(g, m > 0 ? `M${ex - 2.6} ${hy + 4.4} q2.6 3.4 5.2 0` : m < 0 ? `M${ex - 2.2} ${hy + 6.4} q2.2 -2.4 4.4 0` : `M${ex - 1.8} ${hy + 5} q1.8 1.4 3.6 0`, C.plum, 1.4);
+    if (L.acc === 'fake') { g.save(); g.translate(ex, hy + 4.4); g.rotate(-.14); path(g, 'M-8 .8 q3.6 -5 8 -1.200 q4.400 -3.800 8 1.200 q-4 3 -8 .6 q-4 2.400 -8 -.6', C.plum); g.restore(); }
     if (L.acc === 'mustache') path(g, `M${ex - 5} ${hy + 4.6} q2.5 -3 5 -.6 q2.5 -2.4 5 .6 q-2.6 1.4 -5 0 q-2.4 1.4 -5 0`, L.hc);
     // ผม
     g.fillStyle = L.hc; const H = d2 => g.fill(new Path2D(d2)), Y = hy;

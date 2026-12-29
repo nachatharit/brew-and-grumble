@@ -1,7 +1,8 @@
 // กล้อง + วาดโลกทุกเฟรม
 import { GEO, REGS, TYPES, ROOMS, SIGN_GOAL } from './data.js';
-import { roomX, rentAll } from './sim.js';
-import { C, SH, box, pb, circ, poly, line, path, text, cup, giantCup, giantBottle, person, cat, plant, roomLayer, hall, shade, SEAT_FACE, TABLE_H } from './art.js';
+import { roomX, rentAll, dueling, duelScore } from './sim.js';
+import { RIVALS } from './cup.js';
+import { C, SH, box, pb, circ, poly, line, path, text, cup, giantCup, giantBottle, trophy, person, cat, plant, roomLayer, hall, shade, SEAT_FACE, TABLE_H } from './art.js';
 import { mix, bay, sand, shoreFront, shoreLife, thatch, signFx } from './shore.js';
 
 const FH = GEO.RH + GEO.SLAB, BW = roomX(GEO.COLS), yOf = f => -f * FH;
@@ -95,6 +96,7 @@ export class View {
     line(g, [102, Y, 102, Y - 40], C.plum, 4); line(g, [282, Y, 282, Y - 40], C.plum, 4); pb(g, 88, Y - 84, 208, 50, C.tea2, 6); box(g, 92, Y - 80, 200, 42, C.milk, 4); text(g, s.shop, 192, Y - 58, 23, C.plum, { max: 186 }); for (let i = 0; i < 11; i++) circ(g, 98 + i * 18.8, Y - 84, 2.8, (dark > .3 || closed) && (i + Math.floor(t * 2)) % 2 ? '#fff3b0' : C.gold);
     if (sea) { pb(g, 226, Y - 42, 64, 17, '#2f9aa0', 3); text(g, 'สาขาหาด', 258, Y - 33, 10, C.milk); giantBottle(g, 362, Y + 1, s.signs / SIGN_GOAL, this.calm ? 0 : t, s.saved ? 'ครบแล้ว!' : `${s.signs.toLocaleString()}/${SIGN_GOAL.toLocaleString()}`); }
     const need = rentAll(s); if (!sea) giantCup(g, 362, Y + 1, need ? s.money / need : 1, this.calm ? 0 : t, s.money >= need);
+    if (s.cup?.champ) trophy(g, 640, Y + 1, s.cup.champ, this.calm ? 0 : t);
     plant(g, 446, Y + 1, 1.2, 0); plant(g, 472, Y + 1, .9, 1); pb(g, 560, Y - 24, 40, 24, '#eef1f2', 3); circ(g, 573, Y - 12, 8, C.steel2); circ(g, 573, Y - 12, 3, C.steel); line(g, [690, Y, 690, Y - 52], C.plum, 2); for (const k of [48, 40, 32]) line(g, [690 - k / 2.6, Y - k, 690 + k / 2.6, Y - k], C.plum, 1.6); line(g, [780, Y, 780, Y - 34], C.plum, 2.4); line(g, [900, Y, 900, Y - 34], C.plum, 2.4); path(g, `M780 ${Y - 33} Q840 ${Y - 24} 900 ${Y - 33}`, C.plum, 1.2); for (let i = 0; i < 4; i++) box(g, 794 + i * 25, Y - 29, 17, 19 + i % 2 * 4, [C.pandan, C.milk, C.pink, C.pandan][i], 2);
     if (closed) { g.fillStyle = 'rgba(30,20,50,.62)'; for (let f = 0; f < s.floors; f++) g.fillRect(0, yOf(f) - GEO.RH, BW, GEO.RH); }
   }
@@ -122,8 +124,11 @@ export class View {
     const A = -64; g.save(); g.translate(-10, A - 34); poly(g, [4, 0, 80, 0, 92, 26, -6, 26], SH); for (let i = 0; i < 7; i++) { const a = 4 + i * 10.8, b = -6 + i * 14; g.fillStyle = i % 2 ? C.milk : C.tea; g.beginPath(); g.moveTo(a, -4); g.lineTo(a + 10.9, -4); g.lineTo(b + 14, 20); g.arc(b + 7, 20, 7, 0, Math.PI); g.closePath(); g.fill(); } box(g, 2, -8, 78, 5, C.tea2, 2); g.restore();
     [...sim.crew.filter(a => a.f < 0), ...sim.cs.filter(c => c.f < -.02)].sort((a, b) => (a.dz || 0) - (b.dz || 0)).forEach(c => P(c, { cup: c.cup ? c.drink : 0, mood: c.angry ? -1 : c.mood || 0, umb: rain && c.f < -.1 && !c.cup }));
   }
+  rival(s, t) { // คู่แข่งมายืนเฝ้าหน้าร้านพร้อมป้ายแต้มของตัวเอง
+    const g = this.g, D = RIVALS[s.cup.k], x = 640; line(g, [x + 34, 54, x + 34, -34], C.wood2, 4); pb(g, x - 2, -66, 72, 36, C.plum, 4); text(g, D.n, x + 34, -57, 9, C.gold, { max: 64 }); text(g, duelScore(s)[1].toLocaleString('th-TH'), x + 34, -42, 15, C.milk, { max: 64 }); person(g, D.look, x, 54, { t, seed: 3, dir: Math.sin(t * .3) > 0 ? 1 : -1 });
+  }
   front(s, t, dt, dark) {
-    const g = this.g; if (s.loc === 'beach') return shoreFront(this, s, t, dt, dark);
+    const g = this.g; if (dueling(s)) this.rival(s, t); if (s.loc === 'beach') return shoreFront(this, s, t, dt, dark);
     line(g, [-36, 56, -36, -58], C.plum, 4); pb(g, -84, -74, 76, 26, C.pea, 3); g.strokeStyle = C.milk; g.lineWidth = 1.4; g.strokeRect(-81, -71, 70, 20); text(g, 'ซอยขมชื่น', -46, -60.5, 12, C.milk);
     pb(g, 108, 20, 30, 34, C.plum2, 2); poly(g, [106, 54, 111, 22, 135, 22, 140, 54], C.wood2); box(g, 112, 25, 22, 25, '#35493f', 1); text(g, 'เข้ามา', 123, 32, 6.5, C.gold); text(g, 'บ่นได้', 123, 42, 6.5, C.milk);
     plant(g, -2, 54, 1.25, 1); plant(g, 84, 52, 1.05, 2);

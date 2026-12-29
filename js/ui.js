@@ -1,6 +1,7 @@
 // HUD แผ่นเมนู และหน้าต่างเรื่องราว
 import { GEO, RECIPES, BASES, ADDS, PRICE_STEPS, ROOMS, DEED, TYPES, WHY, FIX, REPLIES, TRAITS, HEARTS, REGS, LEGENDS, DAYS, OPEN, CLOSE, PLACE, BRANCH_COST, SIGN_GOAL, BEACH_ADDS, SAIT, MANAGERS, MGR_FEE } from './data.js';
-import { menuCap, staffCap, season, dow, mastery, priceOf, rentAll, upkeep, wages, researchCost, vibe, perk, here, questsOf, floorCost, parkPay, bossGone, tideDay, flooded } from './sim.js';
+import { menuCap, staffCap, season, dow, mastery, priceOf, rentAll, upkeep, wages, researchCost, vibe, perk, here, questsOf, floorCost, parkPay, bossGone, dueling, duelScore, cupGoal, tideDay, flooded } from './sim.js';
+import { RIVALS, PREP, CUP_FEE, PREP_COST, JURY, HALF, REFEREE } from './cup.js';
 import { portrait, cupURL, roomURL, C } from './art.js';
 import { sfx, opt, music } from './sound.js';
 import { encode, decode } from './save.js';
@@ -10,6 +11,7 @@ const $ = q => document.querySelector(q), N = n => Math.round(n).toLocaleString(
 const S = (d, x = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
 export const hm = h => { const m = Math.floor(Math.min(h, CLOSE) * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const ICON = {
+  trophy: S('<path d="M7 4h10v6a5 5 0 01-10 0z" fill="#f0b43c"/><path d="M7 6H4a3 3 0 003 4.500M17 6h3a3 3 0 01-3 4.500M12 15v3M8 20h8M10 18h4"/>'),
   cam: S('<path d="M4 8h4l1.500-2.500h5L16 8h4v11H4z" fill="#a9b0e6"/><circle cx="12" cy="13.200" r="3.300" fill="#fff3da"/>'),
   save: S('<path d="M5 4h11l3 3v13H5z" fill="#a9d3a3"/><path d="M8.500 4v5h6V4M8 20v-6.500h8V20"/>'),
   coin: S('<circle cx="12" cy="12" r="9.5" fill="#f0b43c" stroke="#a86a00"/><path d="M9.5 7.5h3.6a2.2 2.2 0 010 4.4H9.5zm0 4.4h4.2a2.3 2.3 0 010 4.6H9.5zM11.6 6v12" stroke="#7a4b00" stroke-width="1.8"/>'),
@@ -33,7 +35,7 @@ export class UI {
     document.addEventListener('click', e => { const b = e.target.closest('[data-open],[data-a]'); if (!b || b.disabled) return; if (b.dataset.open) { sfx('tap'); this.open(b.dataset.open, b.dataset.v); } else this.act(b.dataset.a, b.dataset.v, b); });
     $('#sh-x').onclick = () => this.close(); $('#veil').onclick = () => this.close();
     addEventListener('keydown', e => { if (e.key === 'Escape') this.close(); });
-    $('#goal').onclick = () => { const s = this.s, q = questsOf(s)[s.quest]; if (s.qready) { const r = this.app.sim.claim(); sfx('good'); this.toast(r ? `สำเร็จ! ได้รางวัล ${N(r)} บ.` : 'สำเร็จ!', 'good'); this.app.save(); } else if (q?.go) this.open(q.go); else this.toast(q.t); };
+    $('#goal').onclick = () => { const s = this.s, q = questsOf(s)[s.quest]; if (this.cupBar()) this.open('cup'); else if (s.qready) { const r = this.app.sim.claim(); sfx('good'); this.toast(r ? `สำเร็จ! ได้รางวัล ${N(r)} บ.` : 'สำเร็จ!', 'good'); this.app.save(); } else if (q?.go) this.open(q.go); else this.toast(q.t); };
   }
   get s() { return this.app.sim.s; } get busy() { return !!this.cur; }
 
@@ -43,14 +45,19 @@ export class UI {
     const { s, night } = this.app.sim; this.set('#m-v', `${N(s.money)} บ.`); this.set('#r-v', s.stars.toFixed(1)); this.set('#f-v', String(Math.floor(s.fame)));
     const h = s.clock < 11 ? 'เช้า' : s.clock < 15 ? 'กลางวัน' : s.clock < 18 ? 'บ่าย' : 'เย็น'; this.set('#d-v', night > 0 ? 'ปิดร้านแล้ว' : `${DAYS[dow(s)]} วันที่ ${s.day} · ${flooded(s) ? 'น้ำท่วม' : tideDay(s) && s.clock < 15 ? 'น้ำจะขึ้น' : { rain: 'ฝนตก', hot: 'ร้อนจัด', sun: h }[s.weather]}`);
     $('#d-b').style.transform = `scaleX(${night > 0 ? 1 : Math.min(1, (s.clock - OPEN) / (CLOSE - OPEN))})`;
-    const q = questsOf(s)[s.quest], g = $('#goal'); g.hidden = !q; if (q) { const v = Math.min(q.n, q.v(s)); g.classList.toggle('ready', !!s.qready); this.set('#g-t', s.qready ? (q.r ? 'ทำสำเร็จแล้ว แตะรับรางวัล' : 'ทำสำเร็จแล้ว แตะเพื่อไปต่อ') : q.t); $('#g-b').style.transform = `scaleX(${v / q.n})`; this.set('#g-r', s.qready ? (q.r ? `+${N(q.r)} บ.` : '') : q.n > 1 ? `${N(v * 10) / 10 === v ? v : (Math.round(v * 10) / 10).toLocaleString('th-TH')}/${N(q.n)}` : ''); }
+    const q = questsOf(s)[s.quest], g = $('#goal'), cb = this.cupBar(); $('#cup-b').hidden = !s.cup; g.hidden = !q && !cb; if (cb) { g.classList.remove('ready'); this.set('#g-t', cb[0]); $('#g-b').style.transform = `scaleX(${cb[1]})`; this.set('#g-r', cb[2]); } else if (q) { const v = Math.min(q.n, q.v(s)); g.classList.toggle('ready', !!s.qready); this.set('#g-t', s.qready ? (q.r ? 'ทำสำเร็จแล้ว แตะรับรางวัล' : 'ทำสำเร็จแล้ว แตะเพื่อไปต่อ') : q.t); $('#g-b').style.transform = `scaleX(${v / q.n})`; this.set('#g-r', s.qready ? (q.r ? `+${N(q.r)} บ.` : '') : q.n > 1 ? `${N(v * 10) / 10 === v ? v : (Math.round(v * 10) / 10).toLocaleString('th-TH')}/${N(q.n)}` : ''); }
     const un = s.feed.filter(p => p.id > this.seenPost && p.why).length, nf = $('#n-feed'); nf.hidden = !un; this.set('#n-feed', un > 9 ? '9+' : String(un)); const low = s.staff.filter(w => w.mood < 28).length, nt = $('#n-team'); nt.hidden = !low; this.set('#n-team', '!');
+  }
+  cupBar() { // แถบเป้าหมายเปลี่ยนเป็นการดวลเมื่อกำลังแข่ง หรือเมื่อภารกิจของสาขานี้หมดแล้ว
+    const s = this.s, u = s.cup; if (!u || s.qready || (!u.on && questsOf(s)[s.quest])) return null; const D = RIVALS[u.k]; if (!u.on) return [`ถ้วยบ่นทองคำ ท้าดวล${D.n}`, 0, ''];
+    if (!dueling(s)) return [`พรุ่งนี้เช้าเริ่มดวล${D.n}`, 0, '']; const [a, b] = duelScore(s), left = u.on.from + D.days - s.day;
+    return [`ดวล${D.n} ${left > 1 ? `เหลือ ${left} วัน` : 'วันสุดท้าย'}`, Math.min(1, a / u.on.goal), `${N(a)} : ${N(b)}`];
   }
   controls() { const { paused, speed } = this.app; $('#pause').innerHTML = paused ? ICON.play : ICON.pause; $('#pause').setAttribute('aria-label', paused ? 'เดินเวลาต่อ' : 'หยุดเวลา'); $('.seg').classList.toggle('stop', paused); $('#speed').textContent = speed + 'x'; }
   toast(t, k = '') { const e = document.createElement('div'); e.className = 'toast ' + k; e.textContent = t; const box = $('#toasts'); box.append(e); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => e.remove(), 2600 + t.length * 28); }
 
   /* ── แผ่นเมนู ── */
-  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = this.sure = null; if (name === 'save') { this.saved = this.app.save(); this.code = ''; encode(this.app.sim.snapshot()).then(c => { this.code = c; if (this.cur === 'save') this.render(); }); } if (name === 'photo') { this.pick = 0; this.shoot(); } if (name === 'save' || name === 'load') this.pre = this.err = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
+  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = this.sure = null; if (name === 'cup') this.prep = new Set(); if (name === 'save') { this.saved = this.app.save(); this.code = ''; encode(this.app.sim.snapshot()).then(c => { this.code = c; if (this.cur === 'save') this.render(); }); } if (name === 'photo') { this.pick = 0; this.shoot(); } if (name === 'save' || name === 'load') this.pre = this.err = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
   close(force) { if (!this.cur || (this.lock && !force)) return; this.cur = null; this.lock = false; $('#sheet').hidden = $('#veil').hidden = true; document.body.classList.remove('busy'); this.app.save(); this.next(); if (!this.cur) this.back?.focus?.({ preventScroll: true }); }
   queue(name, data) { this.q.push([name, data]); if (!this.cur) this.next(); }
   next() { const n = this.q.shift(); if (n) { this.open(n[0], n[1]); sfx(n[0] === 'over' ? 'bad' : 'bell'); } }
@@ -146,6 +153,23 @@ export class UI {
   }
   how() { return `<p>ลูกค้าเดินเข้าร้าน ต่อคิว สั่ง รอ แล้วไปหาที่นั่งเอง หน้าที่ของคุณคือทำให้เขาบ่นน้อยลง</p><p class="chap"><b>แตะลูกค้าที่รอ</b> เพื่อยิ้มให้ เขาจะใจเย็นลง</p><p class="chap"><b>แตะแก้วเปล่าบนโต๊ะ</b> เพื่อเก็บ โต๊ะที่ยังไม่เก็บนั่งไม่ได้</p><p class="chap"><b>อ่านเสียงบ่น</b> แล้วแก้ร้านตามนั้น คะแนนดีคนยิ่งมา</p><p class="chap"><b>ทุก 7 วันต้องจ่ายค่าเช่า</b> ดูระดับกาแฟในแก้วยักษ์บนหลังคา ถ้าเงินไม่พอแม่จะช่วย แต่ช่วยได้ 3 ครั้ง</p><p class="chap"><b>เก็บเงิน ${N(DEED)} บ.</b> เพื่อซื้อตึกจากเจ๊หงส์ แล้วเปิดสาขาสองที่ริมทะเลได้</p>`; }
 
+  /* ── ถ้วยบ่นทองคำ ── */
+  _cup() {
+    const s = this.s, u = s.cup, D = RIVALS[u.k], o = u.on, job = u.champ && D.later || D.job, row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`, brief = `<div class="card"><div><h4>โจทย์: ${D.topic}</h4><p class="small">${D.rule}</p><p class="small dim">${D.tip}</p></div></div>`;
+    const jury = `<p class="chap"><b>กรรมการปลอมตัวมาวันละสามคน</b> สังเกตจากหนวดปลอม หนึ่งคนนับเท่าลูกค้า ${JURY} คน แตะยิ้มให้ไว้ก่อน</p>`, t = `ถ้วยบ่นทองคำ${u.season > 1 ? ` ปีที่ ${u.season}` : ''}`;
+    if (o) {
+      const [a, b] = duelScore(s), left = o.from + D.days - s.day, cap = Math.ceil(o.goal * HALF), at = l => `${N(D.both ? Math.min(cap, o[l]) : o[l])}${D.both ? `/${N(cap)}` : ''}`;
+      return { t, m: dueling(s) ? (left > 1 ? `เหลือ ${left} วัน` : 'วันสุดท้าย') : 'เริ่มพรุ่งนี้เช้า', b: `${this.who(D.look, `ดวลกับ${D.n}`, job)}<table>${row('แต้มของเรา', N(a))}${row(`${D.n}ตอนนี้`, N(b))}${row('ต้องได้ให้ถึง', N(o.goal))}${D.both ? row('จากร้านในซอย', at('soi')) + row('จากร้านที่หาด', at('beach')) : ''}</table><div class="meter" style="margin:10px 0 14px"><i style="width:${Math.min(100, a / o.goal * 100)}%"></i></div>${brief}${jury}` };
+    }
+    const goal = cupGoal(s), cost = CUP_FEE + this.prep.size * PREP_COST, prac = Object.keys(PLACE).filter(l => u.prac[l] !== undefined).map(l => row(`${this.short(l)}ซ้อมล่าสุด`, `${N(Math.max(0, u.prac[l]))} แต้ม/วัน`)).join('');
+    return { t, b: `${this.who(D.look, D.n, job)}<div class="bubble">${D.dare}</div>${brief}<table>${row('แข่งกัน', `${D.days} วัน`)}${row(`${D.n}มักทำได้ราว`, `${N(goal)} แต้ม`)}${prac}</table>${prac ? '<p class="small dim" style="margin:8px 0">วันดวลจริงมีกรรมการและคนมาดูเพิ่ม มักได้มากกว่าวันซ้อมราว 20–40%</p>' : ''}${jury}<h3>เตรียมตัว อย่างละ ${N(PREP_COST)} บ.</h3>${Object.entries(PREP).map(([k, [n, d]]) => `<div class="opt"><span>${n}<br><span class="small dim">${d} ตลอดการดวล</span></span><button class="sw" role="switch" aria-checked="${this.prep.has(k)}" aria-label="${n}" data-a="prep" data-v="${k}"></button></div>`).join('')}<button class="btn pri wide" style="margin-top:14px" data-a="duel" ${s.money < cost ? 'disabled' : ''}>ท้าดวล เริ่มพรุ่งนี้เช้า · ${N(cost)} บ.</button><h3>เส้นทางสู่ถ้วย</h3><table>${RIVALS.map((r, i) => row(`${i + 1}. ${i > u.k && u.champ < 1 && r.alias || r.n} <span class="dim">${i > u.k && u.champ < 1 && r.alias ? 'ไม่เปิดเผยชื่อ' : r.topic}</span>`, i < u.k ? 'ชนะแล้ว' : i === u.k ? 'คู่ต่อไป' : `รางวัล ${N(r.prize)} บ.`)).join('')}</table>` };
+  }
+  _invite() { return { t: 'ซองสีทอง', m: '', b: `${this.who(REFEREE.look, REFEREE.n, 'หนวดหลุดไปครึ่งหนึ่ง')}<div class="bubble">“ผมเป็นลูกค้าธรรมดาครับ แต่ถ้าผมเป็นกรรมการ ผมจะบอกว่าร้านที่ช่วยหาดไว้ได้ทั้งหาด ควรได้ลงชิงถ้วยบ่นทองคำ” เขาวางซองไว้ แล้วเดินชนประตู</div><p class="chap"><b>ดวลทีละร้าน สี่คู่</b> โจทย์ไม่ซ้ำกัน อ่านโจทย์ ปรับร้านให้เข้ากับโจทย์ แล้วค่อยท้า</p><p class="chap"><b>แพ้ก็ท้าใหม่ได้</b> จ่ายค่าสมัครใหม่ ร้านไม่เสียอะไร</p><p class="chap"><b>กรรมการปลอมตัวมาเป็นลูกค้า</b> ใส่หนวดปลอมทุกคน รวมทั้งคุณป้า หนึ่งคนนับเท่าลูกค้า ${JURY} คน</p><button class="btn pri wide" style="margin-top:14px" data-open="cup">ดูว่าคู่แรกเป็นใคร</button>` }; }
+  _duel(e) {
+    const s = this.s, D = RIVALS[e.k], row = (a, b, c = '') => `<tr class="${c}"><td>${a}</td><td>${b}</td></tr>`, nx = RIVALS[s.cup.k], cap = Math.ceil(e.goal * HALF);
+    return { t: e.champ ? 'ถ้วยบ่นทองคำเป็นของคุณ' : e.win ? `ชนะ${D.n}แล้ว` : `แพ้${D.n}`, b: `${this.who(D.look, D.n, e.win ? 'ยอมรับความพ่ายแพ้' : 'ผู้ชนะในรอบนี้')}<div class="bubble">${e.win ? D.win : D.lose}</div><table>${row('แต้มของเรา', N(e.mine))}${row(D.n, N(e.goal))}${D.both ? row('จากร้านในซอย', `${N(Math.min(cap, e.soi))}/${N(cap)}`) + row('จากร้านที่หาด', `${N(Math.min(cap, e.beach))}/${N(cap)}`) : ''}${e.win ? row('เงินรางวัล', `+${N(D.prize)} บ.`, 'sum') : ''}</table>${e.win && !(e.k < 3 ? s.cup.champ : s.cup.champ > 1) ? `<div class="fx" style="margin-top:12px"><span class="chip good">${D.perk}</span></div>` : ''}${e.champ ? `<p style="margin:12px 0">ถ้วยอยู่บนหลังคาทั้งสองสาขาแล้ว ปีหน้าทุกคนจะกลับมาพร้อมเป้าที่สูงขึ้น 10%</p>` : e.win ? `<p style="margin:12px 0">คู่ต่อไปคือ <b>${s.cup.champ < 1 && nx.alias || nx.n}</b> ${s.cup.champ < 1 && nx.alias ? 'กรรมการไม่ยอมบอกชื่อ บอกแค่ว่าอย่าไปท้องว่าง' : `โจทย์ ${nx.topic}`}</p>` : `<p style="margin:12px 0">ขาดไป ${N(e.goal - e.mine)} แต้ม ${D.tip}</p>`}<button class="btn ${e.win ? 'grn' : 'pri'} wide" data-a="ok">${e.champ ? 'ตั้งถ้วยแล้วชงต่อ' : e.win ? 'กลับไปซ้อม' : 'ไว้แก้มือ'}</button>${e.champ ? SNAP : ''}` };
+  }
+
   /* ── เรื่องราว ── */
   who(L, n, d) { return `<div class="who"><img src="${face(L, '#a9b0e6')}" alt=""><div><b>${n}</b><span class="dim">${d || ''}</span></div></div>`; }
   fx(list) { return `<div class="fx">${list.map(([n, v]) => `<span class="chip ${typeof v === 'number' ? (v > 0 ? 'good' : 'bad') : ''}">${n} ${typeof v === 'number' ? (v > 0 ? '+' : '−') + (Math.abs(v) < 1 ? Math.abs(v).toFixed(2) : N(Math.abs(v))) : v}</span>`).join('')}</div>`; }
@@ -179,6 +203,8 @@ export class UI {
       case 'mix': { const r = sim.mix(this.lab.b, this.lab.a); if (r) { this.lab.res = r; this.lab.a = null; sfx('mix'); setTimeout(() => sfx(r.id ? 'good' : 'bad'), 480); if (r.id && !s.menu.includes(r.id)) this.toast('ได้สูตรใหม่ บอร์ดเต็มอยู่ ไปสลับเมนูที่แท็บบอร์ด'); this.render(true); return; } break; }
       case 'hire': if (sim.hire(v)) { snd = 'good'; this.toast('ยินดีต้อนรับเข้าทีม', 'good'); } break;
       case 'fire': if (sure !== v) { this.sure = v; break; } sim.fire(v); break;
+      case 'prep': if (!this.prep.delete(v)) this.prep.add(v); break;
+      case 'duel': if (sim.startDuel([...this.prep])) { sfx('good'); this.toast(`รับคำท้าแล้ว พรุ่งนี้เช้าดวลกับ${RIVALS[s.cup.k].n}`, 'good'); return this.close(true); } break;
       case 'mgr': { const [id, l] = v.split('|'); if (sim.hireManager(id, l)) { snd = 'good'; this.toast(`${MANAGERS[id].n}รับดูแล${this.short(l)}แล้ว`, 'good'); } break; }
       case 'unmgr': if (sure !== v) { this.sure = v; break; } sim.fireManager(v); break;
       case 'rest': s.staff.find(w => w.id === v).rest = true; break;
