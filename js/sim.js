@@ -1,5 +1,5 @@
 // ตรรกะเกมล้วน ไม่แตะ DOM รันใน node ได้ (ดู test/balance.mjs)
-import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, eventOf, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
+import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, LINE, FIX, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, eventOf, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
 import { RIVALS, CUP_FEE, PREP_COST, JURY, HALF, HARDER } from './cup.js';
 import { DECO } from './deco.js';
 
@@ -32,7 +32,7 @@ export function newState(shop) {
 }
 
 /* ── สองสาขา: ข้อมูลเฉพาะร้านสลับกับ s.park ตอนเดินทาง ที่เหลือ (เงิน สูตร ลูกค้าประจำ) ใช้ร่วมกัน ── */
-const SHOP = ['rooms', 'floors', 'fame', 'stars', 'staff', 'cands', 'menu', 'price', 'feed', 'tally', 'lastTally', 'buffs', 'replies', 'hist', 'quest', 'qready', 'seen', 'lastEvent', 'weather', 'deco'];
+const SHOP = ['rooms', 'floors', 'fame', 'stars', 'staff', 'cands', 'menu', 'price', 'feed', 'tally', 'lastTally', 'buffs', 'replies', 'hist', 'quest', 'qready', 'seen', 'lastEvent', 'weather', 'deco', 'line'];
 export const here = (s, d) => !d.at || d.at === s.loc;
 export const questsOf = s => s.loc === 'beach' ? BEACH_QUESTS : QUESTS;
 export const floorCost = s => (s.loc === 'beach' ? BEACH_FLOOR : FLOOR_COST)[s.floors];
@@ -43,7 +43,7 @@ export function parkPay(s, m = s.mgrs[s.park?.loc]) {
   return Math.round(p.avg * (p.avg <= 0 ? 1 : M ? M.share(m.d) : bossGone(p.away))) - (M ? M.wage : 0);
 }
 function beachShop(s) {
-  return { loc: 'beach', away: 0, avg: 0, rooms: { '0,0': { k: 'counter', lv: 1 }, '0,1': { k: 'deck', lv: 1 } }, floors: 1, fame: 12, stars: 3.6, staff: [], cands: [], menu: [...s.known].sort((a, b) => RECIPES[b].p - RECIPES[a].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, 4), price: {}, feed: [], tally: {}, lastTally: {}, buffs: [], replies: 0, hist: [], quest: 0, qready: false, seen: [], lastEvent: s.day, weather: 'sun', deco: {} };
+  return { loc: 'beach', away: 0, avg: 0, rooms: { '0,0': { k: 'counter', lv: 1 }, '0,1': { k: 'deck', lv: 1 } }, floors: 1, fame: 12, stars: 3.6, staff: [], cands: [], menu: [...s.known].sort((a, b) => RECIPES[b].p - RECIPES[a].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, 4), price: {}, feed: [], tally: {}, lastTally: {}, buffs: [], replies: 0, hist: [], quest: 0, qready: false, seen: [], lastEvent: s.day, weather: 'sun', deco: {}, line: { bench: 0, scan: 0 } };
 }
 export const tideDay = (s, d = s.day) => s.loc === 'beach' && d % 4 === 0;
 export const tideAt = s => !tideDay(s) || s.clock < 12 || s.clock > 18.5 ? 0 : Math.min(1, 1.6 * Math.sin((s.clock - 12) / 6.5 * Math.PI)); // 0 น้ำลง 1 ท่วมชั้นล่าง
@@ -51,6 +51,13 @@ export const flooded = s => tideAt(s) >= 0.9;
 export function recount(s) { s.count = {}; for (const r of Object.values(s.rooms)) s.count[r.k] = (s.count[r.k] || 0) + 1; }
 export const menuCap = s => 4 + (s.rooms['0,0'].lv - 1) * 2;
 export const staffCap = s => 1 + s.rooms['0,0'].lv + (s.floors > 1 ? 1 : 0) + (s.floors > 2 ? 1 : 0);
+// วิธีแก้คำบ่นที่ยังทำได้จริงในร้านตอนนี้ เรื่องคิวมีหลายขั้น ขั้นที่เต็มแล้วต้องไม่แนะนำซ้ำ
+export function fixOf(s, k) {
+  const { scan } = s.line, lv = s.rooms['0,0'].lv, next = Object.entries(LINE).filter(([i]) => s.line[i] < 2).map(([i, d]) => d.lv[s.line[i] + 1]);
+  if (k === 'line') return next.length ? `ซื้อ${next.join('หรือ')} คนจะได้ไม่เห็นคิวแล้วเดินผ่าน` : 'ของแก้คิวครบแล้ว ที่เหลือคือร้านดังเกินไป ขึ้นราคาได้เลย';
+  if (k === 'wait') return s.staff.length < staffCap(s) ? 'จ้างคนชงเพิ่ม' : lv < 3 ? 'อัปเคาน์เตอร์ให้ชงพร้อมกันได้มากขึ้น' : scan < 2 ? 'ติดจุดสั่งเองในหน้าต่อเติมร้าน คิวจะขยับเร็วขึ้น' : 'ทีมกับเคาน์เตอร์เต็มที่แล้ว แตะยิ้มให้คนที่รอ เขาจะใจเย็นลง';
+  return FIX[k];
+}
 export const perk = (s, id) => s.regs[id]?.ch >= 3;
 export const season = s => SEASONS[Math.floor((s.day - 1) / 14) % 3];
 export const dow = s => (s.day - 1) % 7;
@@ -80,7 +87,7 @@ export function vibe(s, key, k = s.rooms[key]?.k) {
 
 export class Sim {
   constructor(state) {
-    state.loc ||= 'soi'; state.mgrs ||= {}; state.own ||= []; state.deco ||= {}; if (state.park) state.park.deco ||= {}; state.did ||= {}; state.due ||= {}; this.s = state; recount(state);
+    state.loc ||= 'soi'; state.mgrs ||= {}; state.own ||= []; state.deco ||= {}; state.line ||= { bench: 0, scan: 0 }; if (state.park) { state.park.deco ||= {}; state.park.line ||= { bench: 0, scan: 0 }; } state.did ||= {}; state.due ||= {}; this.s = state; recount(state);
     this.cs = []; this.tickets = []; this.dirty = new Map(); this.taken = new Set(); this.out = []; this.sched = [];
     this.crew = []; this.night = 0; this.uid = 1;
     const { run, clock, today } = state; delete state.run;
@@ -212,10 +219,11 @@ export class Sim {
   }
   spawn(e) {
     const q = this.cs.filter(c => c.st === 'queue' || c.st === 'in').length;
-    if (q >= 11) { this.s.today.lost++; this.count('wait'); return; }
-    const side = R() < 0.5 ? -1 : 1, g = e.reg && REGS[e.reg];
+    const side = R() < 0.5 ? -1 : 1, g = e.reg && REGS[e.reg], full = q >= LINE.bench.v[this.s.line.bench];
     const c = { id: this.uid++, type: e.type, reg: e.reg, jury: e.jury, look: g ? g.look : e.jury ? { ...makeLook(e.type), acc: 'fake' } : makeLook(e.type), x: side < 0 ? -140 : rand(420, 1000), f: GEO.WALK, path: [], st: 'in', waited: 0, sp: rand(88, 108) * (e.type === 'rider' ? 1.3 : e.type === 'auntie' ? 0.85 : 1), dir: -side, seed: R() * 9, dz: rand(0, 5) };
-    this.cs.push(c); this.requeue();
+    this.cs.push(c); if (!full) return this.requeue();
+    this.s.today.lost++; this.s.today.line = (this.s.today.line || 0) + 1; this.count('line'); // คิวล้น: เห็นแถวแล้วเดินผ่านไปอีกฝั่ง
+    c.st = 'out'; c.mood = -1; c.angry = true; this.go(c, side < 0 ? 1120 : -170, GEO.WALK); this.emit('balk', { id: c.id });
   }
   requeue() { // ถึงก่อนได้ก่อน: คนที่ยืนในคิวแล้วมาก่อนคนที่ยังเดินมา
     const q = this.cs.filter(c => c.st === 'queue').sort((a, b) => a.jq - b.jq), way = this.cs.filter(c => c.st === 'in').sort((a, b) => Math.abs(a.x - GEO.DOOR) - Math.abs(b.x - GEO.DOOR));
@@ -243,7 +251,7 @@ export class Sim {
       if (c.st === 'in' && there) { c.st = 'queue'; c.jq = this.uid++; changed = true; }
       if (c.st === 'queue' || c.st === 'wait') {
         c.waited += dt * patB * (c.smiled ? 0.6 : 1);
-        if (c.st === 'queue' && there && c.qi === 0) { c.ot = (c.ot || 0) + dt; if (c.ot > 0.45) { this.order(c); changed = true; } }
+        if (c.st === 'queue' && there && c.qi === 0) { c.ot = (c.ot || 0) + dt; if (c.ot > LINE.scan.v[s.line.scan]) { this.order(c); changed = true; } }
         if (c.waited > T.pat * 1.15 && !(c.ticket?.by && c.ticket.prog > 0.4)) { c.angry = true; if (c.ticket) { this.tickets = this.tickets.filter(t => t !== c.ticket); const w = this.crew.find(a => a.job === c.ticket); if (w) { w.st = 'idle'; w.job = null; } } this.finish(c, 'wait'); changed = true; }
       } else if (c.st === 'toseat' && there) { c.st = 'sit'; c.t = T.stay * (c.seat.d.stay || 1) * rand(0.75, 1.25); c.full = c.t; } else if (c.st === 'sit') {
         c.t -= dt;
@@ -385,6 +393,7 @@ export class Sim {
     for (const k of [...this.dirty.keys()]) if (k.startsWith(key + ':')) this.dirty.delete(k);
     return v;
   }
+  improve(k) { const s = this.s, c = LINE[k].cost[s.line[k]]; if (!c || !this.pay(c)) return false; s.line[k]++; return true; }
   addFloor() { const s = this.s; if (s.floors >= GEO.MAXF || !this.pay(floorCost(s))) return false; s.floors++; return true; }
   decorate(slot, id) { // ซื้อครั้งเดียวใช้ได้ทั้งสองสาขา ติดแยกกันสาขาละแบบ id ว่าง = กลับไปใช้ของเดิม
     const s = this.s; if (id && !s.own.includes(id)) { if (!this.pay(DECO[id].cost)) return false; s.own.push(id); }

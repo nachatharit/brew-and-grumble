@@ -1,4 +1,4 @@
-import { SHOP_NAMES, RECIPES, TYPES, REGS, PLACE } from './data.js';
+import { SHOP_NAMES, RECIPES, TYPES, REGS, PLACE, SAY } from './data.js';
 import { JURY_SAY } from './cup.js';
 import { DECO } from './deco.js';
 import { Sim, newState, pick } from './sim.js';
@@ -39,9 +39,10 @@ const app = {
         case 'win': ui.queue('win'); sfx('good'); break;
         case 'over': localStorage.removeItem(KEY); ui.queue('over'); break;
         case 'quest': sfx('bell'); break;
-        case 'dayEnd': ui.toast(`ปิดร้าน ขายได้ ${e.cups} แก้ว รับ ${e.inc.toLocaleString('th-TH')} บ.${e.branch ? ` · ${e.branch > 0 ? 'อีกสาขาส่งมา' : 'จ่ายให้อีกสาขา'} ${Math.abs(e.branch).toLocaleString('th-TH')} บ.` : ''}${e.signs ? ` · ได้ลายเซ็นที่หาด ${e.signs} ชื่อ` : ''}${e.lost ? ` · เดินหนี ${e.lost} คน` : ''}`); break;
+        case 'dayEnd': ui.toast(`ปิดร้าน ขายได้ ${e.cups} แก้ว รับ ${e.inc.toLocaleString('th-TH')} บ.${e.branch ? ` · ${e.branch > 0 ? 'อีกสาขาส่งมา' : 'จ่ายให้อีกสาขา'} ${Math.abs(e.branch).toLocaleString('th-TH')} บ.` : ''}${e.signs ? ` · ได้ลายเซ็นที่หาด ${e.signs} ชื่อ` : ''}${e.lost ? ` · เดินหนี ${e.lost} คน${e.line ? ` (คิวล้น ${e.line})` : ''}` : ''}`); break;
         case 'sign': view.pop(e.x, e.f, 'sign'); break;
         case 'travel': { const s = this.sim.s; view.fx = []; view.cars = []; view.says.clear(); view.floors = s.floors; view.home(); ui.seenPost = s.feed[0]?.id || 0; sfx('good'); ui.toast(`เดินทางถึง${PLACE[s.loc]}แล้ว`, 'good'); if (e.first) ui.queue('arrive'); this.save(); break; }
+        case 'balk': if (!view.says.size && Math.random() < .3) view.say(e.id, pick(SAY.line)); break;
         case 'saved': ui.queue('saved'); sfx('good'); break;
         case 'invite': ui.queue('invite'); break;
         case 'duel': ui.queue('duel', e); sfx(e.win ? 'good' : 'bad'); break;

@@ -1,9 +1,10 @@
 // กล้อง + วาดโลกทุกเฟรม
-import { GEO, REGS, TYPES, ROOMS, SIGN_GOAL } from './data.js';
+import { GEO, REGS, TYPES, ROOMS, SIGN_GOAL, LINE } from './data.js';
 import { roomX, rentAll, dueling, duelScore } from './sim.js';
 import { RIVALS } from './cup.js';
 import { PAINT, sparkle, shopSign, awning, lights, beams, roofTop } from './deco-art.js';
 import { C, SH, box, pb, circ, poly, line, path, text, cup, giantCup, giantBottle, trophy, person, cat, plant, roomLayer, hall, shade, SEAT_FACE, TABLE_H } from './art.js';
+import { bench, order } from './line-art.js';
 import { mix, bay, sand, shoreFront, shoreLife, thatch, signFx } from './shore.js';
 
 const FH = GEO.RH + GEO.SLAB, BW = roomX(GEO.COLS), yOf = f => -f * FH;
@@ -24,7 +25,7 @@ export class View {
   fit() { if (this.wide) return this.home(); const z = Math.min((this.W - 16) / (BW + 70), (this.H - 260) / (this.floors * FH + 200)); this.goal = { x: BW / 2, y: this.baseY(z), z }; this.wide = true; }
   spot(slot) { // พากล้องไปดูของแต่งที่เพิ่งติด
     if (slot === 'wall' || slot === 'light') { this.wide = false; return this.fit(); } const z = Math.max(this.cam.z, this.W < 700 ? .9 : 1);
-    this.goal = { x: { sign: 192, awn: 70, roof: 840 }[slot], y: slot === 'awn' ? this.baseY(z) : yOf(this.floors - 1) - GEO.RH + 60, z }; this.wide = false;
+    this.goal = { x: { sign: 192, awn: 70, roof: 840, bench: 210, scan: 204 }[slot], y: ['awn', 'bench', 'scan'].includes(slot) ? this.baseY(z) : yOf(this.floors - 1) - GEO.RH + 60, z }; this.wide = false;
   }
   focus(key) { const [f, c] = key.split(',').map(Number), z = Math.max(this.cam.z, this.W < 700 ? .8 : 1); this.goal = { x: roomX(c) + 108, y: Math.min(this.baseY(z), yOf(f) - 40), z }; this.wide = false; }
   clamp() {
@@ -125,9 +126,11 @@ export class View {
     for (const [key, r] of Object.entries(s.rooms)) { const [f, c] = key.split(',').map(Number); g.drawImage(roomLayer(r.k, r.lv, 'front', sc), roomX(c), yOf(f) - GEO.RH, GEO.RW, GEO.RH); if (sim.night) { g.fillStyle = 'rgba(30,20,50,.35)'; g.fillRect(roomX(c), yOf(f) - 60, GEO.RW, 60); } }
     const put = (id, drink, dirty) => { const [key, i] = id.split(':'), r = s.rooms[key]; if (!r) return; const [f, c] = key.split(',').map(Number), d = SEAT_FACE(r.k, +i), x = roomX(c) + r_pos(r.k, +i) + d * (r.k === 'work' ? 34 : r.k === 'hammock' ? 28 : 17), y = yOf(f) - 2 - (TABLE_H[r.k] || 30); if (dirty) { circ(g, x, y - 8, 12 + Math.sin(t * 5) * 1.5, 'rgba(255,243,218,.75)'); g.save(); g.translate(x, y); g.rotate(d * .9); g.globalAlpha = .9; box(g, -4, -12, 8, 12, '#e9d6b4', 1.5); box(g, -4, -5, 8, 5, C.wood2, 1); g.restore(); box(g, x - 9, y - 2, 6, 2, '#fff', 1); } else cup(g, drink, x, y, .72, { steam: t }); };
     for (const c of sim.cs) if (c.st === 'sit') put(c.seat.id, c.drink); for (const [id, d] of sim.dirty) put(id, d.drink, 1);
+    if (!sim.night) order(g, s.line.scan, roomX(0), yOf(0), t);
     // กันสาดหน้าประตู
-    awning(g, s.deco.awn || '');
-    [...sim.crew.filter(a => a.f < 0), ...sim.cs.filter(c => c.f < -.02)].sort((a, b) => (a.dz || 0) - (b.dz || 0)).forEach(c => P(c, { cup: c.cup ? c.drink : 0, mood: c.angry ? -1 : c.mood || 0, umb: rain && c.f < -.1 && !c.cup }));
+    awning(g, s.deco.awn || ''); bench(g, s.line.bench, this.calm ? 0 : t);
+    const sits = c => c.st === 'queue' && !c.moving && c.qi > 10 && c.qi < LINE.bench.v[s.line.bench];
+    [...sim.crew.filter(a => a.f < 0), ...sim.cs.filter(c => c.f < -.02)].sort((a, b) => (a.dz || 0) - (b.dz || 0)).forEach(c => P(c, { sit: sits(c), cup: c.cup ? c.drink : 0, mood: c.angry ? -1 : c.mood || 0, umb: rain && c.f < -.1 && !c.cup }));
   }
   rival(s, t) { // คู่แข่งมายืนเฝ้าหน้าร้านพร้อมป้ายแต้มของตัวเอง
     const g = this.g, D = RIVALS[s.cup.k], x = 640; line(g, [x + 34, 54, x + 34, -34], C.wood2, 4); pb(g, x - 2, -66, 72, 36, C.plum, 4); text(g, D.n, x + 34, -57, 9, C.gold, { max: 64 }); text(g, duelScore(s)[1].toLocaleString('th-TH'), x + 34, -42, 15, C.milk, { max: 64 }); person(g, D.look, x, 54, { t, seed: 3, dir: Math.sin(t * .3) > 0 ? 1 : -1 });
@@ -137,8 +140,8 @@ export class View {
     line(g, [-36, 56, -36, -58], C.plum, 4); pb(g, -84, -74, 76, 26, C.pea, 3); g.strokeStyle = C.milk; g.lineWidth = 1.4; g.strokeRect(-81, -71, 70, 20); text(g, 'ซอยขมชื่น', -46, -60.5, 12, C.milk);
     pb(g, 108, 20, 30, 34, C.plum2, 2); poly(g, [106, 54, 111, 22, 135, 22, 140, 54], C.wood2); box(g, 112, 25, 22, 25, '#35493f', 1); text(g, 'เข้ามา', 123, 32, 6.5, C.gold); text(g, 'บ่นได้', 123, 42, 6.5, C.milk);
     plant(g, -2, 54, 1.25, 1); plant(g, 84, 52, 1.05, 2);
-    const mx = 214; circ(g, mx, 55, 28, SH, 4); circ(g, mx - 18, 47, 9, C.plum); circ(g, mx + 19, 47, 9, C.plum); circ(g, mx - 18, 47, 4, C.steel); circ(g, mx + 19, 47, 4, C.steel); path(g, `M${mx - 25} 38 Q${mx - 21} 27 ${mx - 6} 30 L${mx + 2} 42 L${mx + 8} 42 L${mx + 12} 22 L${mx + 18} 24 L${mx + 21} 40 L${mx + 13} 47 L${mx - 14} 47Z`, C.pandan); box(g, mx - 23, 24, 21, 6, C.wood2, 3); line(g, [mx + 12, 22, mx + 7, 15], C.plum, 2.6); circ(g, mx + 19, 28, 3.6, '#fff0b8'); box(g, mx - 32, 8, 20, 18, C.pandan2, 2); text(g, 'ส่ง', mx - 22, 17.5, 9, C.milk);
-    const D = 322, br = Math.sin(t * 1.6) * .6; circ(g, D, 56, 21, SH, 3); circ(g, D, 48 - br / 2, 17, '#c98a4a', 8 + br); circ(g, D - 16, 47, 8, '#c98a4a', 7); poly(g, [D - 21, 43, D - 24, 35, D - 15, 41], '#7b4a33'); circ(g, D - 22, 50, 4, '#f0d3a8', 3); circ(g, D - 25, 49, 1.4, C.plum); path(g, `M${D - 18} 46 q1.6 1.4 3.2 0`, C.plum, 1.2); path(g, `M${D + 15} 50 q10 3 6 -8`, '#c98a4a', 4); if (Math.sin(t * .8) > .2) text(g, 'z', D - 28 + Math.sin(t) * 2, 30 - (t * 6 % 12), 9, C.plum3);
+    const mx = s.line.bench ? 436 : 214; circ(g, mx, 55, 28, SH, 4); circ(g, mx - 18, 47, 9, C.plum); circ(g, mx + 19, 47, 9, C.plum); circ(g, mx - 18, 47, 4, C.steel); circ(g, mx + 19, 47, 4, C.steel); path(g, `M${mx - 25} 38 Q${mx - 21} 27 ${mx - 6} 30 L${mx + 2} 42 L${mx + 8} 42 L${mx + 12} 22 L${mx + 18} 24 L${mx + 21} 40 L${mx + 13} 47 L${mx - 14} 47Z`, C.pandan); box(g, mx - 23, 24, 21, 6, C.wood2, 3); line(g, [mx + 12, 22, mx + 7, 15], C.plum, 2.6); circ(g, mx + 19, 28, 3.6, '#fff0b8'); box(g, mx - 32, 8, 20, 18, C.pandan2, 2); text(g, 'ส่ง', mx - 22, 17.5, 9, C.milk);
+    const D = s.line.bench > 1 ? 356 : 322, br = Math.sin(t * 1.6) * .6; circ(g, D, 56, 21, SH, 3); circ(g, D, 48 - br / 2, 17, '#c98a4a', 8 + br); circ(g, D - 16, 47, 8, '#c98a4a', 7); poly(g, [D - 21, 43, D - 24, 35, D - 15, 41], '#7b4a33'); circ(g, D - 22, 50, 4, '#f0d3a8', 3); circ(g, D - 25, 49, 1.4, C.plum); path(g, `M${D - 18} 46 q1.6 1.4 3.2 0`, C.plum, 1.2); path(g, `M${D + 15} 50 q10 3 6 -8`, '#c98a4a', 4); if (Math.sin(t * .8) > .2) text(g, 'z', D - 28 + Math.sin(t) * 2, 30 - (t * 6 % 12), 9, C.plum3);
     // รถเข็นลูกชิ้น
     const K = 1062; circ(g, K, 58, 48, SH, 4); box(g, K - 40, 14, 82, 34, C.steel, 3); box(g, K - 40, 14, 82, 7, C.steel2, 2); box(g, K - 36, -12, 74, 26, 'rgba(210,235,240,.65)', 2); for (let i = 0; i < 6; i++) { line(g, [K - 30 + i * 12, 12, K - 30 + i * 12, -8], C.kraft, 1.4); for (let j = 0; j < 3; j++) circ(g, K - 30 + i * 12, 7 - j * 6, 3.2, '#b56a3c'); } line(g, [K - 40, -40, K - 40, 16], C.plum, 2.4); line(g, [K + 42, -40, K + 42, 16], C.plum, 2.4); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? C.milk : C.red; g.beginPath(); g.moveTo(K - 50 + i * 12.8, -52); g.lineTo(K - 37 + i * 12.8, -52); g.lineTo(K - 37 + i * 12.8, -40); g.arc(K - 43.5 + i * 12.8, -40, 6.4, 0, Math.PI); g.fill(); } circ(g, K - 24, 51, 9, C.plum); circ(g, K + 26, 51, 9, C.plum); circ(g, K - 24, 51, 4, C.steel); circ(g, K + 26, 51, 4, C.steel); text(g, 'ลูกชิ้นระเบิดใจ', K, 34, 10, C.red);
     // รถวิ่ง

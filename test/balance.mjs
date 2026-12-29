@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { Sim, newState, setRng, staffCap, menuCap, rentOf, floorCost, here, neighbors } from '../js/sim.js';
-import { ROOMS, RECIPES, BASES, ADDS, FLOOR_COST, DEED, GEO, TYPES, REGS, EVENTS, SAY, WHY, FIX, DUDS, BRANCH_COST, BEACH_ADDS, MGR_FEE, PRICE_STEPS } from '../js/data.js';
+import { ROOMS, RECIPES, BASES, ADDS, FLOOR_COST, DEED, GEO, TYPES, REGS, EVENTS, SAY, WHY, FIX, DUDS, BRANCH_COST, BEACH_ADDS, MGR_FEE, PRICE_STEPS, LINE } from '../js/data.js';
 import { RIVALS, CUP_FEE, PREP_COST } from '../js/cup.js';
 
 // ── ข้อมูลอ้างอิงกันถูกต้อง ──
@@ -20,12 +20,18 @@ const mul = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Mat
 const SEA = ['shower', 'hammock', 'toilet', 'deck', 'grill', 'hammock', 'surf', 'deck', 'deck', 'bakery', 'hammock', 'deck', 'seats', 'deck'];
 const PLAN = ['toilet', 'seats', 'bakery', 'work', 'seats', 'photo', 'cat', 'garden', 'seats', 'roast', 'stage', 'garden', 'work', 'cat'];
 
+// บอทแก้คิวตามคำบ่น: ซื้อเมื่อคิวล้นถูกบ่นมากสุดและเงินเหลือพอ เริ่มจากของที่ถูกกว่า (ซื้อตั้งแต่ยังบ่นน้อยทำให้เจ๊งบ่อยขึ้นเท่าตัว)
+function queueBot(sim, keep) {
+  const s = sim.s; if (process.env.NOLINE || (s.tally.line || 0) < Math.max(8, ...Object.values(s.tally))) return;
+  const k = Object.keys(LINE).filter(k => s.line[k] < 2).sort((a, b) => LINE[a].cost[s.line[a]] - LINE[b].cost[s.line[b]])[0]; if (k && s.money > keep + LINE[k].cost[s.line[k]]) sim.improve(k);
+}
 // บอทชิงถ้วย: อ่านโจทย์แล้วปรับร้าน แพ้แล้วลงแรงเพิ่ม (care = จำนวนครั้งที่แพ้คู่นี้ + ความตั้งใจ)
 function cupBot(sim, skill) {
   const s = sim.s, u = s.cup, D = RIVALS[u.k]; if (sim.night) return;
   if (u.on) { if (D.both && s.clock > 19.5 && s.day === u.on.from + 1 && !u.on.moved) { u.on.moved = 1; sim.travel(); } return; }
   if (u.tk !== u.k) { u.tk = u.k; u.lost0 = u.lost; } const care = u.lost - u.lost0 + skill - 1;
   if (s.loc !== 'beach' && !D.both) { sim.travel(); return; }
+  queueBot(sim, CUP_FEE + 2000);
   while (s.staff.length < staffCap(s) && s.cands.length) sim.hire(s.cands[0].id); for (const w of s.staff) if (w.mood < 40) sim.treat(w.id);
   if (D.id === 'secret') for (const m of Object.values(RECIPES).filter(r => r.tags.includes('weird')).map(r => r.mix).slice(0, 4 + care * 2)) if (!s.tried[m]) sim.mix(...m.split('+'));
   if (D.id === 'white' && care > 0 && !u.fixed) {
@@ -57,6 +63,7 @@ function play(seed, skill, maxDay = 220) {
     const built = Object.keys(s.rooms).length - 2;
     if (s.rooms['0,0'].lv < 3 && s.staff.length >= s.rooms['0,0'].lv && s.money > keep + ROOMS.counter.cost[s.rooms['0,0'].lv]) { sim.upgrade('0,0'); mark((sea ? 'หาดเคาน์เตอร์ Lv' : 'เคาน์เตอร์ Lv') + s.rooms['0,0'].lv); }
     if (slots.length && built < plan.length) { const k = plan[built], slot = slots.find(x => sim.canBuild(x, k)) || null; if (slot && s.money > keep + ROOMS[k].cost[0]) { sim.build(slot, k); mark('ห้องแรก'); if (built + 3 === 9) mark(sea ? 'หาด 9 ห้อง' : '9 ห้อง'); } else if (!slot && s.money > keep + 900) sim.build(slots[0], 'seats'); }
+    queueBot(sim, keep);
     if (slots.length < 1 && s.floors < 4 && s.money > keep + floorCost(s)) { sim.addFloor(); mark((sea ? 'หาดชั้น ' : 'ชั้น ') + s.floors); }
     if (!s.owned) if (built >= PLAN.length || (built > 9 && s.day > 50)) { if (s.money > DEED + keep) { sim.buyDeed(); mark('ซื้อตึก'); } }
     if (skill > 1) { for (const c of sim.cs) if (rng() < 0.3) sim.smile(c.id); for (const k of [...sim.dirty.keys()]) if (rng() < 0.5) sim.wipe(k); const p = s.feed.find(x => x.why && !x.re); if (p) sim.reply(p.id, ['sorry', 'sassy', 'coupon'][Math.floor(rng() * 3)]); }
