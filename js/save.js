@@ -14,5 +14,6 @@ export async function decode(code) {
   code = code.replace(/\s/g, ''); if (!code.startsWith(HEAD)) throw new Error('ไม่ใช่รหัสเซฟ');
   const raw = atob(code.slice(HEAD.length).replaceAll('-', '+').replaceAll('_', '/')), s = clean(JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(raw, c => c.charCodeAt(0)), DecompressionStream))));
   if (s.v !== 1 || s.rooms['0,0'].k !== 'counter' || ![s.money, s.day, s.clock, s.stars, s.fame, upkeep(s)].every(Number.isFinite) || !s.menu.length || ![...s.menu, ...s.known].every(k => RECIPES[k])) throw new Error('ข้อมูลไม่ครบ');
+  if (s.park && (s.park.rooms['0,0'].k !== 'counter' || ![s.park.avg, s.park.away, s.park.fame, s.park.stars, s.signs, upkeep(s.park)].every(Number.isFinite) || !s.park.menu.every(k => RECIPES[k]))) throw new Error('ข้อมูลสาขาไม่ครบ');
   new Sim(structuredClone(s)).tick(0.05); return s;
 }

@@ -1,4 +1,5 @@
 // เนื้อหาทั้งหมดของเกม: ตัวเลข ข้อความ ตัวละคร (ไม่มีตรรกะเกมในไฟล์นี้)
+import * as B from './beach.js';
 
 export const GEO = { STAIR: 96, RW: 216, WALL: 8, RH: 150, SLAB: 12, COLS: 4, MAXF: 4, WALK: -0.24, DOOR: 34 };
 export const DAY_LEN = 80, OPEN = 7, CLOSE = 21, NIGHT = 3.2;
@@ -256,6 +257,7 @@ export const QUESTS = [
   { t: 'ชื่อเสียง 70', n: 70, v: s => Math.floor(s.fame), r: 4000 },
   { t: 'ลูกค้าประจำเปิดใจครบ 3 คน', n: 3, v: s => Object.values(s.regs).filter(r => r.ch >= 3).length, r: 5000, go: 'book' },
   { t: 'ซื้อตึกจากเจ๊หงส์', n: 1, v: s => (s.owned ? 1 : 0), r: 0, go: 'build' },
+  { t: 'เปิดสาขาสองที่หาดหวานน้อย', n: 1, v: s => (s.park ? 1 : 0), r: 0, go: 'build' },
 ];
 
 /* ───────── ตำนานร้าน ───────── */
@@ -268,7 +270,7 @@ export const LEGENDS = [
   ['dud', 'นักวิทยาศาสตร์สายเสี่ยง', 'ทดลองพลาด 8 ครั้ง', s => s.stats.duds >= 8],
   ['weird', 'ไม่มีใครขอ แต่เราทำ', 'รู้จักเมนูประหลาด 3 สูตร', s => s.known.filter(k => RECIPES[k].tags.includes('weird')).length >= 3],
   ['recipes', 'สมุดสูตรเล่มหนา', 'รู้จัก 18 สูตร', s => s.known.length >= 18],
-  ['allrec', 'ไม่เหลืออะไรให้ผสมแล้ว', 'รู้จักครบทุกสูตร', s => s.known.length >= Object.keys(RECIPES).length],
+  ['allrec', 'ไม่เหลืออะไรให้ผสมแล้ว', 'รู้จักครบทุกสูตร', s => s.known.length >= Object.values(RECIPES).filter(r => !r.at || s.park).length],
   ['master', 'ชงหลับตาก็ได้', 'ชงเมนูเดียวกัน 200 แก้ว', s => Object.values(s.sold).some(n => n >= 200)],
   ['star45', 'ห้าดาว (ปัดขึ้น)', 'คะแนนร้าน 4.5', s => s.stars >= 4.5],
   ['star2', 'ดาวตก', 'คะแนนร้านต่ำกว่า 2.5', s => s.stars < 2.5],
@@ -287,3 +289,14 @@ export const LEGENDS = [
 ];
 
 export const SHOP_NAMES = ['ชงไปบ่นไป', 'กาแฟปากซอย', 'ดื่มก่อนค่อยลาออก', 'ร้านนี้ไม่มีไวไฟ', 'แม่ไม่ปลื้มคาเฟ่', 'ขมกำลังดี', 'อีกแก้วเดียวพอ', 'ตื่นสายกาแฟสด', 'หวานน้อยแต่ต่อยหนัก', 'เจ้านายไม่รู้คาเฟ่'];
+
+/* ───────── รวมเนื้อหาสาขาหาด ───────── */
+for (const k of ['work', 'photo', 'cat', 'garden', 'stage', 'roast']) ROOMS[k].at = 'soi';
+for (const o of [TYPES, REGS]) for (const v of Object.values(o)) v.at = 'soi';
+for (const e of EVENTS) e.at = 'soi';
+for (const [o, b] of [[RECIPES, B.RECIPES], [ADDS, B.ADDS], [DUDS, B.DUDS], [ROOMS, B.ROOMS], [SAY, B.SAY], [PRAISE, B.PRAISE], [WHY, B.WHY], [FIX, B.FIX]]) Object.assign(o, b);
+for (const [o, b] of [[TYPES, B.TYPES], [REGS, B.REGS]]) for (const [k, v] of Object.entries(b)) o[k] = { ...v, at: 'beach' };
+EVENTS.push(...B.EVENTS.map(e => ({ ...e, at: 'beach' }))); LEGENDS.push(...B.LEGENDS);
+export const BEACH_QUESTS = B.QUESTS, BEACH_ADDS = Object.keys(B.ADDS);
+export const PLACE = { soi: 'สาขาซอยขมชื่น', beach: 'สาขาหาดหวานน้อย' };
+export { BRANCH_COST, SIGN_GOAL, BEACH_FLOOR, SAIT, HAIR as BEACH_HAIR, ACC as BEACH_ACC } from './beach.js';

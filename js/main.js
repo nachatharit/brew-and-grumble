@@ -1,4 +1,4 @@
-import { SHOP_NAMES, RECIPES, TYPES, REGS } from './data.js';
+import { SHOP_NAMES, RECIPES, TYPES, REGS, PLACE } from './data.js';
 import { Sim, newState, pick } from './sim.js';
 import { View } from './view.js';
 import { UI, hm } from './ui.js';
@@ -37,7 +37,10 @@ const app = {
         case 'win': ui.queue('win'); sfx('good'); break;
         case 'over': localStorage.removeItem(KEY); ui.queue('over'); break;
         case 'quest': sfx('bell'); break;
-        case 'dayEnd': ui.toast(`ปิดร้าน ขายได้ ${e.cups} แก้ว รับ ${e.inc.toLocaleString('th-TH')} บ.${e.lost ? ` · เดินหนี ${e.lost} คน` : ''}`); break;
+        case 'dayEnd': ui.toast(`ปิดร้าน ขายได้ ${e.cups} แก้ว รับ ${e.inc.toLocaleString('th-TH')} บ.${e.branch > 0 ? ` · อีกสาขาส่งมา ${e.branch.toLocaleString('th-TH')} บ.` : ''}${e.lost ? ` · เดินหนี ${e.lost} คน` : ''}`); break;
+        case 'sign': view.pop(e.x, e.f, 'sign'); break;
+        case 'travel': { const s = this.sim.s; view.fx = []; view.cars = []; view.says.clear(); view.floors = s.floors; view.home(); ui.seenPost = s.feed[0]?.id || 0; sfx('good'); ui.toast(`เดินทางถึง${PLACE[s.loc]}แล้ว`, 'good'); if (e.first) ui.queue('arrive'); this.save(); break; }
+        case 'saved': ui.queue('saved'); sfx('good'); break;
         case 'day': this.save(); break;
       }
     }
@@ -55,7 +58,7 @@ app.sim = new Sim(demoState()); app.view = new View($('#world'), (x, y) => app.t
 document.fonts?.ready.then(clearCache); document.fonts?.load('700 20px Kodchasan', 'กา').then(clearCache).catch(() => {});
 
 const saved = load(KEY); $('#shop').value = pick(SHOP_NAMES);
-if (saved?.v === 1) { const c = $('#cont'); c.hidden = false; c.textContent = `เล่นต่อ: ${saved.shop}\nวันที่ ${saved.day}${saved.run && !saved.run.night ? ` เวลา ${hm(saved.clock)} น.` : ''}`; c.className = 'big'; $('#go').className = 'ghost'; $('#go').textContent = 'เปิดร้านใหม่'; $('#start').insertBefore(c, $('#start').firstChild); c.onclick = () => { wake(); sfx('bell'); app.start(saved); }; }
+if (saved?.v === 1) { const c = $('#cont'); c.hidden = false; c.textContent = `เล่นต่อ: ${saved.shop}\n${saved.loc === 'beach' ? 'สาขาหาด ' : ''}วันที่ ${saved.day}${saved.run && !saved.run.night ? ` เวลา ${hm(saved.clock)} น.` : ''}`; c.className = 'big'; $('#go').className = 'ghost'; $('#go').textContent = 'เปิดร้านใหม่'; $('#start').insertBefore(c, $('#start').firstChild); c.onclick = () => { wake(); sfx('bell'); app.start(saved); }; }
 $('#code').onclick = () => { wake(); sfx('tap'); app.ui.open('load'); };
 $('#dice').onclick = () => { const i = $('#shop'); let n; do n = pick(SHOP_NAMES); while (n === i.value); i.value = n; };
 let sureNew = false;

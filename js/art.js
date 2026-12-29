@@ -26,6 +26,9 @@ export function cup(g, id, x, y, s = 1, o = {}) { // จุดอ้างอิ
       box(g, -8.7, -10, 17.4, 2.2, 'rgba(255,255,255,.55)'); circ(g, 0, -15, 9, '#fffaf0', 2.8); circ(g, 0, -15, 7.6, a, 2.1); circ(g, 0, -15, 4.6, b, 1.3);
       if (w) { circ(g, 2, -17, 2.4, b); circ(g, -2.5, -16.6, 1.6, '#fff'); }
       if (o.steam !== undefined) for (const i of [-3, 3]) { const k = Math.sin(o.steam * 2.4 + i) * 2; path(g, `M${i} -20 q${2 + k} -4 0 -7 q${-2 - k} -3 0 -6`, 'rgba(255,255,255,.7)', 1.5); }
+    } else if (d.g === 'coco') { // เสิร์ฟในลูกมะพร้าว
+      line(g, [1, -14, 5, -30], C.red, 1.8); circ(g, 0, -9, 10.5, '#6fae62', 9.6); circ(g, 3, -7, 6.5, 'rgba(59,35,56,.12)', 6.5); circ(g, 0, -16, 8, '#fff6e0', 3.2); circ(g, 0, -16, 6.4, a, 2.4); circ(g, -1.5, -16.4, 2.6, b, 1);
+      line(g, [-4, -15, -8, -27], C.wood2, 1.2); poly(g, [-15, -24, -9, -31, -2, -26], C.pink); poly(g, [-11, -25.300, -9, -31, -6, -25.900], C.milk);
     } else {
       line(g, [2, -8, 6, -29], C.tea, 1.8);
       g.beginPath(); g.moveTo(-8, -20); g.lineTo(8, -20); g.lineTo(5.6, 0); g.lineTo(-5.6, 0); g.closePath(); g.save(); g.clip();
@@ -51,6 +54,17 @@ export function giantCup(g, x, y, lvl, t, full) { // แก้วยักษ์
     circ(g, -13, -46, 3.4, C.plum); circ(g, 13, -46, 3.4, C.plum); circ(g, -22, -38, 5, C.pink, 3.4); circ(g, 22, -38, 5, C.pink, 3.4); path(g, full ? 'M-8 -40 Q0 -28 8 -40' : 'M-6 -38 Q0 -33 6 -38', lvl > .55 ? C.milk : C.plum, 2.6);
     if (lvl > .55) { circ(g, -13, -46, 3.4, C.milk); circ(g, 13, -46, 3.4, C.milk); }
     if (full) for (const i of [-20, 0, 20]) { const k = Math.sin(t * 2 + i) * 6; path(g, `M${i} -98 q${8 + k} -12 0 -22 q${-8 - k} -10 0 -20`, 'rgba(255,255,255,.75)', 5); }
+  });
+}
+
+export function giantBottle(g, x, y, lvl, t, label) { // ขวดยักษ์บนหลังคาสาขาหาด: ม้วนกระดาษข้างใน = ลายเซ็นที่เก็บได้
+  at(g, x, y, () => {
+    box(g, -44, -8, 88, 10, C.plum, 3); const body = new Path2D('M-15 -132 L15 -132 L15 -112 Q17 -100 34 -92 Q42 -88 42 -78 L42 -18 Q42 -8 32 -8 L-32 -8 Q-42 -8 -42 -18 L-42 -78 Q-42 -88 -34 -92 Q-17 -100 -15 -112Z');
+    g.save(); g.translate(4, 4); g.fillStyle = SH; g.fill(body); g.restore(); g.fillStyle = 'rgba(205,236,230,.92)'; g.fill(body);
+    g.save(); g.clip(body); const n = Math.round(Math.min(1, lvl) * 54); for (let i = 0; i < n; i++) { const r = Math.floor(i / 6), px = -34 + (i % 6) * 13.6 + (r % 2) * 4, py = -15 - r * 9.6, a = ((i * 73) % 60 - 30) / 60; g.save(); g.translate(px, py); g.rotate(a); box(g, -8, -4, 16, 8, i % 3 ? C.milk : '#fff', 3); circ(g, -8, 0, 2.2, C.kraft, 4); box(g, -1.4, -4, 2.8, 8, [C.red, C.pea, C.pandan][i % 3]); g.restore(); } box(g, -34, -120, 7, 114, 'rgba(255,255,255,.4)'); g.restore();
+    g.strokeStyle = '#7fb5ae'; g.lineWidth = 2.5; g.stroke(body); pb(g, -12, -146, 24, 18, C.wood, 3); box(g, -17, -133, 34, 5, '#7fb5ae', 2);
+    pb(g, -37, -52, 74, 28, C.milk, 3); text(g, 'ลายเซ็น', 0, -44, 9, C.tea2); text(g, label, 0, -32.500, 11, C.plum, { max: 68 });
+    if (lvl >= 1) for (let i = 0; i < 8; i++) { const k = (t * .4 + i / 8) % 1, a = i * .785; g.globalAlpha = 1 - k; circ(g, Math.cos(a) * 30 * k, -146 - 50 * k - 10 * Math.sin(a), 3, i % 2 ? C.gold : C.pink); g.globalAlpha = 1; }
   });
 }
 
@@ -103,6 +117,8 @@ export function person(g, L, x, y, o = {}) { // จุดอ้างอิง: 
     if (L.acc === 'shades') { box(g, -8 + ex, Y - 2, 7.6, 5.4, C.plum, 2.2); box(g, .8 + ex, Y - 2, 7.6, 5.4, C.plum, 2.2); line(g, [-10, Y - 1, 10, Y - 1], C.plum, 1.3); }
     if (L.acc === 'headphones') { g.strokeStyle = C.tea; g.lineWidth = 2.6; g.beginPath(); g.arc(0, Y, 13.4, Math.PI * 1.03, Math.PI * 1.97); g.stroke(); box(g, -15.4, Y - 3, 5, 9, C.tea, 2.4); box(g, 10.6, Y - 3, 5, 9, C.tea2, 2.4); }
     if (L.acc === 'bow') { poly(g, [3, Y - 13, 11, Y - 18, 11, Y - 8], C.red); poly(g, [3, Y - 13, -4, Y - 18, -4, Y - 8], C.red); circ(g, 3.4, Y - 13, 2.2, C.gold); }
+    if (L.acc === 'snorkel') { box(g, -7, Y - 13, 17, 7, '#2f9aa0', 3); box(g, -5, Y - 11.6, 13, 4.2, '#dff3f5', 2); path(g, `M-12 ${Y + 6} V${Y - 18}`, C.gold, 2.6); }
+    if (L.acc === 'ring') { const y = sit ? -21 : -23; g.lineWidth = 6.5; for (let i = 0; i < 8; i++) { g.strokeStyle = i % 2 ? '#fff' : L.top === C.red ? '#2f9aa0' : C.red; g.beginPath(); g.ellipse(0, y, 13, 5, 0, i * TAU / 8, (i + 1) * TAU / 8); g.lineCap = 'butt'; g.stroke(); } }
     if (L.acc === 'flower') for (let i = 0; i < 5; i++) circ(g, -8 + i * 4, Y - 11 - (i % 2) * 2, 2.6, i % 2 ? C.pink : '#fff');
     // แขนหน้า + แก้ว
     if (o.cup) { line(g, [7, -33, 12, -26], L.top, 5.5); cup(g, o.cup, 14, -21, .62); circ(g, 13, -25, 2.7, sk); } else if (o.work) { const k = Math.sin(t * 13) * 2; line(g, [7, -33, 13, -25 + k], L.top, 5.5); circ(g, 14, -24 + k, 2.7, sk); } else { line(g, [7, -34, 10 + w * 3, -22], L.top, 5.5); circ(g, 10 + w * 3, -20.5, 2.6, sk); }
@@ -126,6 +142,9 @@ const stool = (g, x, c) => { box(g, x - 7, 126, 14, 4, c, 2); line(g, [x - 4, 13
 const chair = (g, x, dir, c) => { box(g, x - 8, 127, 16, 4.4, c, 2); line(g, [x - dir * 8, 129, x - dir * 10, 104], c, 4); line(g, [x - 6, 131, x - 6, 145], shade(c, .7), 2.4); line(g, [x + 6, 131, x + 6, 145], shade(c, .7), 2.4); };
 const table = (g, x, w, h, c) => { box(g, x - w / 2 + 2, 148 - h + 3, w, 5, SH, 2); box(g, x - w / 2, 148 - h, w, 5, c, 2.4); box(g, x - 2, 152 - h, 4, h - 7, shade(c, .7)); box(g, x - 10, 143, 20, 3.4, shade(c, .6), 1.6); };
 const bulbs = (g, y, w = 216) => { path(g, `M0 ${y} Q${w * .25} ${y + 16} ${w * .5} ${y + 2} Q${w * .75} ${y + 16} ${w} ${y}`, C.plum, 1.2); for (let i = 1; i < 12; i++) { const k = i / 12, yy = y + 11 * Math.sin((k * 2 % 1) * Math.PI) * .8 + 1.5; circ(g, k * w, yy + 2, 5, 'rgba(255,220,130,.35)'); circ(g, k * w, yy + 2, 2.2, '#ffe08a'); } };
+const ISLE = [[-20, 0, -14, -26, -4, -34, 8, -30, 14, -12, 24, 0], [-26, 0, -20, -16, -8, -20, 0, -40, 9, -44, 16, -22, 28, -14, 32, 0], [-34, 0, -22, -11, -4, -15, 14, -12, 34, 0]]; // เกาะหินปูน
+const seaBack = (g, hz, w = 216) => { const a = g.createLinearGradient(0, 0, 0, hz); a.addColorStop(0, '#9fd6dc'); a.addColorStop(1, '#fdeccb'); g.fillStyle = a; g.fillRect(0, 0, w, hz); for (const [x, k, s] of [[w * .16, 0, .7], [w * .4, 1, .62], [w * .86, 2, .8]]) at(g, x, hz, () => poly(g, ISLE[k], k % 2 ? '#7fb8a4' : '#93c6ae'), s); const b = g.createLinearGradient(0, hz, 0, 146); b.addColorStop(0, '#58b9c0'); b.addColorStop(1, '#2f9aa0'); g.fillStyle = b; g.fillRect(0, hz, w, 146 - hz); for (let i = 0; i < 12; i++) line(g, [(i * 47) % w, hz + 5 + i * 11 % 40, (i * 47) % w + 10, hz + 5 + i * 11 % 40], 'rgba(255,255,255,.5)', 1.3); };
+const squid = (g, x, y, s = 1, c = '#d08a78') => at(g, x, y, () => { for (const k of [-3, -1, 1, 3]) line(g, [k, 13, k * 1.5, 22], shade(c, .85), 1.5); path(g, 'M0 -2 Q7 6 5 14 L-5 14 Q-7 6 0 -2Z', c); poly(g, [0, -3, -7, 4, 0, 6, 7, 4], shade(c, .92)); circ(g, -2, 12, 1, C.plum); circ(g, 2, 12, 1, C.plum); }, s);
 const croissant = (g, x, y, s = 1) => at(g, x, y, () => { path(g, 'M-7 0 Q-7 -7 0 -7 Q7 -7 7 0 Q4 -3 0 -3 Q-4 -3 -7 0Z', '#d98f45'); line(g, [-3, -6, -2, -3.4], '#a8632f', 1); line(g, [2, -6, 2, -3.4], '#a8632f', 1); }, s);
 
 /* ───────── ห้อง: back = หลังคน, front = หน้าคน ───────── */
@@ -211,9 +230,60 @@ const ROOM = {
       box(g, 158, 58, 52, 4, C.wood2); for (let i = 0; i < 4; i++) { pb(g, 160 + i * 12, 42, 10, 16, [C.milk, C.pandan, C.pink, C.pea][i], 2); } if (lv > 1) { pb(g, 158, 74, 50, 16, C.plum, 2); text(g, 'คั่วเข้มทุกเรื่อง', 183, 82.5, 6.6, C.gold); }
     },
     front(g, lv) { circ(g, 44, 128, 26, C.plum, 6); circ(g, 44, 126, 23, C.steel2, 4.6); circ(g, 44, 126, 20, '#5b332a', 3.4); line(g, [44, 132, 44, 146], C.plum, 5); const sack = (x, s) => at(g, x, 147, () => { path(g, 'M-15 0 Q-20 -18 -11 -26 L11 -26 Q20 -18 15 0Z', C.kraft); path(g, 'M-11 -26 q11 -6 22 0 q-11 6 -22 0', '#4a2a22'); text(g, 'เมล็ด', 0, -11, 7.5, C.wood2); }, s); sack(164, 1); sack(194, 1.1); if (lv > 2) sack(178, .8); } },
+  /* ── สาขาหาด ── */
+  deck: { wall: '#bfe6e2', low: '#3fa9b4', floor: ['#c98f63', '#b67d54'],
+    back(g, lv) {
+      seaBack(g, 78); circ(g, 178, 34, 12, '#fff0b8'); poly(g, [128, 72, 136, 78, 160, 78, 166, 72], C.tea); line(g, [147, 72, 147, 50], C.plum, 1.6); poly(g, [149, 51, 149, 69, 162, 69], C.milk);
+      for (let i = 0; i < 16; i++) box(g, i * 14 + 2, 98, 5, 48, i % 2 ? '#fff3da' : '#f3e2be', 1); box(g, 0, 93, 216, 6, C.wood, 1); box(g, 0, 93, 216, 2, '#c48a5f'); box(g, 0, 0, 216, 8, C.kraft); for (let i = 0; i < 27; i++) poly(g, [i * 8, 6, i * 8 + 9, 6, i * 8 + 4, 15 + i % 3 * 3], i % 2 ? '#d9b478' : C.kraft);
+      if (lv > 1) bulbs(g, 20);
+      chair(g, 38, 1, C.milk); chair(g, 84, -1, C.milk); chair(g, 132, 1, C.milk); if (lv > 1) chair(g, 178, -1, C.milk);
+      if (lv > 2) { line(g, [206, 146, 200, 112], C.plum, 2.4); line(g, [194, 146, 200, 112], C.plum, 2.4); g.save(); g.translate(200, 108); g.rotate(-.3); box(g, -16, -5, 30, 9, C.gold, 3); box(g, -20, -4, 6, 7, C.plum, 2); g.restore(); }
+    },
+    front(g, lv) { if (lv > 2) for (const [x, c] of [[61, C.red], [155, C.pea]]) { line(g, [x, 118, x, 38], C.wood2, 2.4); for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? C.milk : c; g.beginPath(); g.moveTo(x, 28); g.lineTo(x - 36 + i * 12, 46); g.quadraticCurveTo(x - 30 + i * 12, 52, x - 24 + i * 12, 46); g.closePath(); g.fill(); } circ(g, x, 28, 2.4, C.plum); } table(g, 61, 34, 32, '#58b5b8'); table(g, 155, 34, 32, '#58b5b8'); } },
+  hammock: { wall: '#f6dba6', low: '#ecc986', floor: ['#e9cf9d', '#dbbd86'],
+    back(g, lv) {
+      for (let i = 0; i < 18; i++) { box(g, i * 12, 0, 1.4, 146, 'rgba(123,74,51,.16)'); box(g, i * 12 + 3, (i * 37) % 90 + 10, 6, 1.4, 'rgba(123,74,51,.22)'); }
+      g.save(); g.beginPath(); g.roundRect(34, 26, 92, 52, 4); g.clip(); g.translate(34, 0); seaBack(g, 62, 92); g.restore(); g.strokeStyle = C.wood; g.lineWidth = 5; g.beginPath(); g.roundRect(34, 26, 92, 52, 4); g.stroke();
+      pb(g, 142, 28, 58, 30, C.wood2, 3); text(g, 'ห้ามรีบ', 171, 39, 11, C.gold); text(g, 'ปรับ 20 บ.', 171, 50, 7.5, C.milk);
+      for (let i = 0; i < 27; i++) poly(g, [i * 8, 0, i * 8 + 9, 0, i * 8 + 4, 12 + i % 3 * 4], i % 2 ? C.pandan : '#6fae62');
+      for (const x of lv > 1 ? [24, 80, 136, 192] : [24, 80, 136]) { box(g, x - 3 + 2, 72, 6, 76, SH, 2); box(g, x - 3, 70, 6, 76, C.wood, 2); box(g, x - 3, 82, 6, 5, C.wood2); box(g, x - 9, 143, 18, 4, '#d3b27a', 2); }
+      if (lv > 2) { lamp(g, 108, 14, C.tea); plant(g, 209, 146, .8, 1); }
+    },
+    front(g, lv) {
+      for (let i = 0; i < (lv > 1 ? 3 : 2); i++) { const x = 52 + i * 56, c = [C.tea, '#2f9aa0', C.pink][i]; line(g, [x - 26, 85, x - 17, 114], C.plum, 1.4); line(g, [x + 26, 85, x + 17, 114], C.plum, 1.4); path(g, `M${x - 21} 104 Q${x - 14} 130 ${x} 130 Q${x + 14} 130 ${x + 21} 104 Q${x + 20} 141 ${x} 142 Q${x - 20} 141 ${x - 21} 104Z`, c); path(g, `M${x - 18} 122 Q${x} 142 ${x + 18} 122`, 'rgba(255,255,255,.55)', 2.4); if (lv > 2) for (let j = -2; j < 3; j++) line(g, [x + j * 5, 141 - Math.abs(j), x + j * 5, 146 - Math.abs(j)], c, 1.6); box(g, x + 19, 104, 19, 3.6, C.wood2, 1.4); }
+    } },
+  shower: { wall: '#bfe3ef', low: '#8fd0dc', floor: ['#e9d6b4', '#d9bf93'],
+    back(g, lv) {
+      for (let i = 0; i < 11; i++) for (let j = 0; j < 8; j++) box(g, i * 20 + 1, 10 + j * 17, 18.4, 15.4, (i * 3 + j * 2) % 7 ? '#aedbe8' : '#7cc3d2', 2);
+      path(g, 'M8 40 H122', C.steel2, 4); for (const x of [59, 115]) { path(g, `M${x} 40 v10`, C.steel2, 4); poly(g, [x - 10, 58, x + 10, 58, x + 5, 49, x - 5, 49], C.steel); }
+      for (const [x, c] of [[36, C.tea], [92, C.pea]]) { pb(g, x, 80, 46, 56, c, 2); for (let i = 1; i < 5; i++) box(g, x + i * 9.2, 80, 1.4, 56, 'rgba(255,255,255,.35)'); circ(g, x + 40, 108, 2.4, C.gold); box(g, x - 3, 70, 3, 77, C.wood2); box(g, x + 46, 70, 3, 77, C.wood2); }
+      pb(g, 142, 24, 64, 30, C.milk, 3); text(g, 'ฝากทรายไว้', 174, 34, 9, C.plum); text(g, 'ที่นี่ ไม่คืน', 174, 45, 8.5, C.tea2);
+      if (lv > 1) { line(g, [146, 66, 204, 66], C.plum, 1.4); for (let i = 0; i < 3; i++) box(g, 150 + i * 18, 66, 14, 26, [C.pink, C.milk, C.gold][i], 2); } if (lv > 2) { pb(g, 8, 8, 34, 24, '#eef1f2', 4); circ(g, 18, 20, 5, C.tea); box(g, 27, 15, 10, 3, C.red, 1); }
+    },
+    front(g, lv) { path(g, 'M178 142 V104 q0 -7 9 -7 v5', C.steel2, 4); circ(g, 178, 112, 4, C.red); poly(g, [150, 134, 206, 134, 200, 147, 156, 147], '#58b5b8'); circ(g, 178, 134, 28, '#dff3f5', 4); path(g, 'M20 147 q14 -13 30 0Z', C.kraft); if (lv > 1) { circ(g, 206, 143, 7, C.pea, 3); plant(g, 12, 147, .9, 0); } } },
+  grill: { wall: '#ffd9a8', low: '#f2b37a', floor: ['#8a5a45', '#7b4e3b'],
+    back(g, lv) {
+      for (let j = 0; j < 7; j++) for (let i = -1; i < 9; i++) box(g, i * 28 + (j % 2) * 14 + 1, j * 13 + 1, 26, 11, 'rgba(201,58,75,.1)', 1);
+      path(g, 'M6 30 Q60 42 112 30', C.plum, 1.4); for (let i = 0; i < 5; i++) squid(g, 18 + i * 20, 36 + Math.sin(i / 4 * Math.PI) * 5, 1, '#e9b7a0');
+      poly(g, [30, 74, 116, 74, 96, 50, 50, 50], C.steel); box(g, 62, 0, 22, 51, C.steel2); box(g, 28, 73, 90, 5, C.steel2, 2);
+      pb(g, 138, 20, 66, 36, C.red, 4); text(g, 'หมึกย่าง', 171, 33, 13, C.milk); text(g, 'ไม้ละ 60', 171, 47, 9, C.gold); if (lv > 1) { box(g, 140, 82, 66, 4, C.wood); for (let i = 0; i < 5; i++) pb(g, 143 + i * 12, 67, 8, 15, [C.red, C.pandan, C.gold, C.tea, C.milk][i], 2); } if (lv > 2) bulbs(g, 6);
+    },
+    front(g, lv) {
+      pb(g, 26, 112, 96, 24, C.plum, 4); box(g, 30, 126, 88, 5, C.tea); for (let i = 0; i < 9; i++) circ(g, 35 + i * 10, 128, 3.4, i % 2 ? '#ffb04a' : C.red, 2); line(g, [36, 136, 32, 147], C.plum, 4); line(g, [112, 136, 116, 147], C.plum, 4); box(g, 24, 109, 100, 3.4, C.steel2, 1);
+      for (let i = 0; i < 2 + lv; i++) { line(g, [34 + i * 18, 108, 50 + i * 18, 104], C.kraft, 1.6); g.save(); g.translate(40 + i * 18, 107); g.rotate(1.35); squid(g, 0, -8, .8, '#d08a78'); g.restore(); }
+      pb(g, 142, 116, 66, 31, C.tea2, 3); box(g, 138, 111, 74, 6, C.wood, 2); box(g, 150, 98, 12, 13, C.red, 2); box(g, 153, 94, 6, 5, C.milk, 1); for (let i = 0; i < 3; i++) line(g, [180 + i * 8, 111, 184 + i * 8, 95], C.kraft, 1.6);
+    } },
+  surf: { wall: '#ffe6a6', low: '#58b5b8', floor: ['#e9cf9d', '#dbbd86'],
+    back(g, lv) {
+      path(g, 'M0 86 Q14 70 28 84 T56 84 T84 84 T112 84 T140 84 T168 84 T196 84 T224 84 V146 H0Z', '#58b5b8'); path(g, 'M0 86 Q14 70 28 84 T56 84 T84 84 T112 84 T140 84 T168 84 T196 84 T224 84', '#fff', 2.6);
+      const B = [C.red, C.milk, C.pandan, C.gold, C.pink, C.pea]; for (let i = 0; i < 3 + lv; i++) { const x = 20 + i * 21, c = B[i]; circ(g, x + 2, 90, 9, SH, 55); circ(g, x, 88, 9, c, 55); line(g, [x, 36, x, 140], i % 2 ? C.tea : 'rgba(255,255,255,.75)', 2.4); if (i % 3 === 0) box(g, x - 8, 98, 16, 6, 'rgba(255,255,255,.7)'); } box(g, 6, 120, 21 * (3 + lv) + 4, 5, C.wood2, 2);
+      pb(g, 148, 16, 58, 40, C.plum, 3); text(g, 'คลื่นวันนี้', 177, 27, 8.5, C.milk); text(g, '30 ซม.', 177, 42, 15, C.gold);
+      if (lv > 1) { g.strokeStyle = C.red; g.lineWidth = 6; g.beginPath(); g.arc(198, 70, 8, 0, TAU); g.stroke(); } if (lv > 2) { pb(g, 152, 62, 30, 20, C.wood2, 2); poly(g, [161, 66, 173, 66, 170, 75, 164, 75], C.gold); box(g, 163, 76, 8, 3, C.gold); }
+    },
+    front(g, lv) { pb(g, 146, 114, 64, 33, C.tea, 3); for (let i = 0; i < 5; i++) box(g, 150 + i * 12, 119, 8, 24, i % 2 ? C.milk : C.tea2, 2); box(g, 141, 109, 73, 6, C.wood, 2); pb(g, 150, 95, 22, 14, C.milk, 2); text(g, '90 บ.', 161, 102.4, 7.5, C.red); } },
 };
-export const SEAT_FACE = (k, i) => k === 'work' || k === 'stage' ? 1 : i % 2 ? -1 : 1;
-export const TABLE_H = { seats: 32, work: 34, cat: 22, garden: 30, stage: 32 };
+export const SEAT_FACE = (k, i) => k === 'work' || k === 'stage' || k === 'hammock' ? 1 : i % 2 ? -1 : 1;
+export const TABLE_H = { seats: 32, work: 34, cat: 22, garden: 30, stage: 32, deck: 32, hammock: 44 };
 
 let grain;
 function paperGrain(g, w, h) { if (!grain) { grain = document.createElement('canvas'); grain.width = grain.height = 160; const q = grain.getContext('2d'); for (let i = 0; i < 2600; i++) { q.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.10)' : 'rgba(59,35,56,.05)'; q.fillRect(Math.random() * 160, Math.random() * 160, 1 + Math.random() * 1.6, 1); } } g.fillStyle = g.createPattern(grain, 'repeat'); g.fillRect(0, 0, w, h); }
@@ -240,4 +310,4 @@ export function hall(g, f, top, t) { // โถงบันได กว้าง
 export function portrait(L, bg, mood) { const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d'); if (bg) { box(g, 0, 0, 160, 160, bg); circ(g, 80, 176, 92, 'rgba(255,255,255,.35)'); } L.cat ? cat(g, 88, 146, 0, { s: 4.6, sit: 1 }) : person(g, L, 80, 242, { s: 3.6, noShadow: 1, mood, t: 1 }); return c.toDataURL(); }
 const cupURLs = {}; export function cupURL(id) { if (cupURLs[id]) return cupURLs[id]; const c = document.createElement('canvas'); c.width = 120; c.height = 150; const g = c.getContext('2d'); cup(g, id, 58, RECIPES[id].g === 'mug' ? 118 : 136, RECIPES[id].g === 'mug' ? 4.5 : 4.2); return cupURLs[id] = c.toDataURL(); }
 const roomURLs = {}; export function roomURL(k, lv = 1) { const id = k + lv; if (roomURLs[id]) return roomURLs[id]; const c = document.createElement('canvas'); c.width = 540; c.height = 375; const g = c.getContext('2d'); g.scale(2.5, 2.5); g.drawImage(roomLayer(k, lv, 'back', 3), 0, 0, 216, 150); g.drawImage(roomLayer(k, lv, 'front', 3), 0, 0, 216, 150); return roomURLs[id] = c.toDataURL(); }
-export { plant, shade, SH };
+export { plant, shade, SH, ISLE };

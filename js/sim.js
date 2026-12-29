@@ -1,5 +1,5 @@
 // ตรรกะเกมล้วน ไม่แตะ DOM รันใน node ได้ (ดู test/balance.mjs)
-import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, QUESTS, LEGENDS } from './data.js';
+import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
 
 let R = Math.random;
 export const setRng = f => { R = f; };
@@ -11,9 +11,9 @@ export const roomX = c => GEO.STAIR + c * (GEO.RW + GEO.WALL);
 
 const SKIN = 4, HC = ['#2d2430', '#4b3a3a', '#6b3f2a', '#2d2430', '#8a5a3a', '#2d2430'];
 const TOPS = ['#e9743a', '#4f9a6e', '#5a62b5', '#f3a0ae', '#fff3da', '#8fb04b', '#c93a4b', '#a9b0e6', '#f0b43c', '#6b7280'];
-const HAIR = { auntie: [11, 2, 7, 4], rider: [9], office: [0, 1, 2, 5, 3], tourist: [8, 4, 6, 5], default: [0, 1, 2, 3, 4, 5, 6, 10] };
+const HAIR = { auntie: [11, 2, 7, 4], rider: [9], office: [0, 1, 2, 5, 3], tourist: [8, 4, 6, 5], default: [0, 1, 2, 3, 4, 5, 6, 10], ...BEACH_HAIR };
 export function makeLook(type) {
-  const acc = { office: ['none', 'glasses', 'tie', 'none'], tourist: ['camera', 'shades'], creator: ['bow', 'shades', 'none'], freelance: ['headphones', 'glasses', 'none'], student: ['none', 'none', 'glasses', 'bag'] }[type] || ['none', 'none', 'glasses'];
+  const acc = { office: ['none', 'glasses', 'tie', 'none'], tourist: ['camera', 'shades'], creator: ['bow', 'shades', 'none'], freelance: ['headphones', 'glasses', 'none'], student: ['none', 'none', 'glasses', 'bag'], ...BEACH_ACC }[type] || ['none', 'none', 'glasses'];
   return { skin: Math.floor(R() * SKIN), hair: pick(HAIR[type] || HAIR.default), hc: pick(HC), top: type === 'rider' ? '#4f9a6e' : type === 'student' ? pick(['#fffaf0', '#fffaf0', '#8fb04b', '#a9b0e6']) : pick(TOPS), pat: pick(['', '', 'stripe', 'dots']), bot: pick(['#3b2338', '#5a62b5', '#6b4a3a', '#6b7280']), acc: pick(acc) };
 }
 
@@ -28,6 +28,20 @@ export function newState(shop) {
   };
   recount(s); return s;
 }
+
+/* ── สองสาขา: ข้อมูลเฉพาะร้านสลับกับ s.park ตอนเดินทาง ที่เหลือ (เงิน สูตร ลูกค้าประจำ) ใช้ร่วมกัน ── */
+const SHOP = ['rooms', 'floors', 'fame', 'stars', 'staff', 'cands', 'menu', 'price', 'feed', 'tally', 'lastTally', 'buffs', 'replies', 'hist', 'quest', 'qready', 'seen', 'lastEvent', 'weather'];
+export const here = (s, d) => !d.at || d.at === s.loc;
+export const questsOf = s => s.loc === 'beach' ? BEACH_QUESTS : QUESTS;
+export const floorCost = s => (s.loc === 'beach' ? BEACH_FLOOR : FLOOR_COST)[s.floors];
+export const bossGone = away => Math.max(0.3, 0.65 - away * 0.03); // ยิ่งเจ้าของไม่อยู่นาน สาขานั้นยิ่งส่งเงินน้อย
+export const parkPay = s => !s.park ? 0 : s.park.staff.length ? Math.round(s.park.avg * (s.park.avg > 0 ? bossGone(s.park.away) : 1)) : -upkeep(s.park);
+function beachShop(s) {
+  return { loc: 'beach', away: 0, avg: 0, rooms: { '0,0': { k: 'counter', lv: 1 }, '0,1': { k: 'deck', lv: 1 } }, floors: 1, fame: 12, stars: 3.6, staff: [], cands: [], menu: [...s.known].sort((a, b) => RECIPES[b].p - RECIPES[a].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, 4), price: {}, feed: [], tally: {}, lastTally: {}, buffs: [], replies: 0, hist: [], quest: 0, qready: false, seen: [], lastEvent: s.day, weather: 'sun' };
+}
+export const tideDay = (s, d = s.day) => s.loc === 'beach' && d % 4 === 0;
+export const tideAt = s => !tideDay(s) || s.clock < 12 || s.clock > 18.5 ? 0 : Math.min(1, 1.6 * Math.sin((s.clock - 12) / 6.5 * Math.PI)); // 0 น้ำลง 1 ท่วมชั้นล่าง
+export const flooded = s => tideAt(s) >= 0.9;
 export function recount(s) { s.count = {}; for (const r of Object.values(s.rooms)) s.count[r.k] = (s.count[r.k] || 0) + 1; }
 export const menuCap = s => 4 + (s.rooms['0,0'].lv - 1) * 2;
 export const staffCap = s => 1 + s.rooms['0,0'].lv + (s.floors > 1 ? 1 : 0) + (s.floors > 2 ? 1 : 0);
@@ -36,21 +50,22 @@ export const season = s => SEASONS[Math.floor((s.day - 1) / 14) % 3];
 export const dow = s => (s.day - 1) % 7;
 export const mastery = (s, id) => { const n = s.sold[id] || 0; return n >= 150 ? 3 : n >= 60 ? 2 : n >= 20 ? 1 : 0; };
 export const priceOf = (s, id) => Math.round(RECIPES[id].p * (1 + mastery(s, id) * 0.08) * PRICE_STEPS[s.price[id] ?? 1][0] / 5) * 5;
-export const rentOf = s => s.owned ? 0 : Math.round((1100 + 1300 * (s.floors - 1)) * (1 + Math.min(1, Math.floor((s.day - 1) / 7) * 0.07)) * (perk(s, 'hong') ? 0.75 : 1) / 10) * 10;
+export const rentOf = s => s.loc === 'beach' ? (s.saved ? 0 : 2400 + 1500 * (s.floors - 1)) : s.owned ? 0 : Math.round((1100 + 1300 * (s.floors - 1)) * (1 + Math.min(1, Math.floor((s.day - 1) / 7) * 0.07)) * (perk(s, 'hong') ? 0.75 : 1) / 10) * 10;
+export const rentAll = s => rentOf(s) + (s.park ? rentOf({ ...s, ...s.park }) : 0);
 export const upkeep = s => Object.values(s.rooms).reduce((a, r) => a + ROOMS[r.k].up[r.lv - 1], 0);
 export const wages = s => s.staff.reduce((a, w) => a + w.wage, 0);
 export const researchCost = s => perk(s, 'fern') ? RESEARCH / 2 : RESEARCH;
 const buff = (s, k, d = 1) => s.buffs.reduce((a, b) => { const v = BUFFS[b.k][1][k]; return v === undefined ? a : k === 'score' ? a + v : a * v; }, d);
 export const neighbors = key => { const [f, c] = key.split(',').map(Number); return [`${f},${c - 1}`, `${f},${c + 1}`, `${f - 1},${c}`, `${f + 1},${c}`]; };
 export function vibe(s, key, k = s.rooms[key]?.k) {
-  let smell = 0, noise = 0;
-  for (const n of neighbors(key)) { const r = s.rooms[n]; if (!r) continue; const d = ROOMS[r.k]; smell += d.smell || 0; noise += d.noise || 0; }
-  return { smell: clamp(smell, -2, 2), noise: noise + (ROOMS[k]?.noise || 0) };
+  let smell = 0, noise = 0, smoke = 0;
+  for (const n of neighbors(key)) { const r = s.rooms[n]; if (!r) continue; const d = ROOMS[r.k]; smell += d.smell || 0; noise += d.noise || 0; smoke += d.smoke || 0; }
+  return { smell: clamp(smell, -2, 2), noise: noise + (ROOMS[k]?.noise || 0), smoke };
 }
 
 export class Sim {
   constructor(state) {
-    this.s = state; recount(state);
+    state.loc ||= 'soi'; this.s = state; recount(state);
     this.cs = []; this.tickets = []; this.dirty = new Map(); this.taken = new Set(); this.out = []; this.sched = [];
     this.crew = []; this.night = 0; this.uid = 1;
     const { run, clock, today } = state; delete state.run;
@@ -80,18 +95,19 @@ export class Sim {
     this.crew.forEach((a, i) => Object.assign(a, { x: roomX(0) + 128 + i * 17, f: 0, path: [], st: 'idle', slot: i }));
     // ตารางลูกค้าของวัน
     const starF = clamp(0.55 + (s.stars - 3) * 0.45, 0.3, 1.35);
-    const n = Math.round((16 + s.fame * 0.54) * starF * (s.weather === 'rain' ? 0.72 : 1) * (perk(s, 'tong') ? 1.08 : 1) * buff(s, 'flow') * rand(0.9, 1.1));
-    const types = Object.keys(TYPES); this.sched = [];
+    const sea = s.loc === 'beach', n = Math.round((16 + s.fame * 0.54) * starF * (s.weather === 'rain' ? (sea ? 0.55 : 0.72) : 1) * (sea ? (w ? 1.55 : 0.8 * (perk(s, 'koi') ? 1.25 : 1)) : 1) * (perk(s, 'tong') ? 1.08 : 1) * buff(s, 'flow') * rand(0.9, 1.1));
+    const types = Object.keys(TYPES).filter(k => here(s, TYPES[k])); this.sched = [];
     for (let i = 0; i < n; i++) {
       const type = weighted(types, k => { const T = TYPES[k]; let v = T.w * (w ? T.we || 1 : T.wd || 1); for (const [rk, d] of Object.entries(ROOMS)) if (d.draws?.includes(k) && s.count[rk]) v *= 1.45; if (k === 'student' && perk(s, 'fern')) v *= 1.4; return v; });
       const hr = weighted(TYPES[type].h, h => h[2] * (h[1] - h[0]));
       this.sched.push({ at: rand(hr[0], hr[1]), type });
     }
-    for (const [id, g] of Object.entries(REGS)) if (g.cond(s) && R() < (s.regs[id] ? 0.62 : 0.9)) this.sched.push({ at: rand(9, 17), type: g.type, reg: id });
+    for (const [id, g] of Object.entries(REGS)) if (here(s, g) && g.cond(s) && R() < (s.regs[id] ? 0.62 : 0.9)) this.sched.push({ at: rand(9, 17), type: g.type, reg: id });
     if (s.day === 1) for (const at of [7.02, 7.15, 7.5, 7.9]) this.sched.push({ at, type: pick(['office', 'auntie', 'student']) }); // วันแรกเปิดมาต้องมีคนเลย
     this.sched.sort((a, b) => a.at - b.at);
     this.evAt = s.day >= 2 && (s.day - s.lastEvent > 1 || R() < 0.55) ? rand(10, 17) : 99;
     s.today = { inc: 0, cost: 0, cups: 0, lost: 0 };
+    if (tideDay(s)) this.emit('toast', { t: 'วันนี้น้ำขึ้นใหญ่ช่วงบ่าย โต๊ะชั้นล่างจะใช้ไม่ได้' });
     this.emit('day');
   }
   crewOf(w) { const t = TRAITS[w.tr], m = w.mood < 25 ? 0.75 : 1; return { id: w.id, name: w.name, look: w.look, brew: w.brew * (t.brew || 1) * (1 + w.lv * 0.08) * m, clean: t.clean || 1, charm: w.charm + (t.charm || 0), quality: t.quality || 0, wrong: t.wrong || 0, pat: t.pat || 1, w }; }
@@ -112,15 +128,27 @@ export class Sim {
     s.buffs = s.buffs.map(b => ({ ...b, d: b.d - 1 })).filter(b => b.d > 0);
     s.replies = 0;
     s.hist.push({ d: s.day, inc: s.today.inc, cost: s.today.cost, cups: s.today.cups }); s.hist = s.hist.slice(-14);
-    this.emit('dayEnd', { ...s.today });
+    if (s.loc === 'beach' && perk(s, 'dan')) this.addFame(1);
+    const branch = parkPay(s); if (s.park) { s.money += branch; s.week.branch = (s.week.branch || 0) + branch; s.park.away++; s.park.fame = Math.max(12, s.park.fame * 0.985); }
+    this.emit('dayEnd', { ...s.today, branch, day: s.day, loc: s.loc });
     if (s.day % 7 === 0) this.weekEnd();
     s.day++;
   }
   weekEnd() {
-    const s = this.s, rent = rentOf(s), bill = { rent, inc: s.week.inc, cost: s.week.cost, cups: s.week.cups, top: Object.entries(s.tally).sort((a, b) => b[1] - a[1]).slice(0, 3), week: Math.floor((s.day - 1) / 7) + 1 };
+    const s = this.s, rent = rentAll(s), bill = { rent, branch: s.week.branch || 0, inc: s.week.inc, cost: s.week.cost, cups: s.week.cups, top: Object.entries(s.tally).sort((a, b) => b[1] - a[1]).slice(0, 3), week: Math.floor((s.day - 1) / 7) + 1 };
     s.money -= rent; s.lastTally = s.tally; s.tally = {}; s.week = { inc: 0, cost: 0, cups: 0 };
     if (s.money < 0) { if (s.loans >= 3) { s.over = true; this.emit('over'); return; } s.loans++; bill.loan = 1500 - s.money; s.money = 1500; }
     this.emit('week', { bill });
+  }
+  /* ── สาขา ── */
+  openBranch() { const s = this.s; if (!s.owned || s.park || this.night > 0 || !this.pay(BRANCH_COST)) return false; s.park = beachShop(s); s.signs = 0; s.beachDay = s.day; s.loans = 0; return this.travel(); }
+  travel() { // ปิดร้านเร็ว เดินทางตอนกลางคืน ถึงอีกสาขาเช้าวันถัดไป
+    const s = this.s; if (!s.park || this.night > 0) return false;
+    this.endDay(); if (s.over) return true;
+    const p = s.park, past = s.hist.slice(-8, -1), old = { loc: s.loc, away: 0, avg: past.length ? Math.round(past.reduce((a, h) => a + h.inc - h.cost, 0) / past.length) : 0 };
+    for (const k of SHOP) { old[k] = s[k]; s[k] = p[k]; }
+    for (const w of [...old.staff, ...s.staff]) { w.rest = false; w.mood = Math.max(w.mood, 75); }
+    s.loc = p.loc; s.park = old; recount(s); this.crew = []; s.stats.trips = (s.stats.trips || 0) + 1; this.night = NIGHT; this.emit('travel', { first: s.stats.trips === 1 }); return true;
   }
   addFame(v) { const s = this.s; s.fame = clamp(s.fame + (v > 0 && perk(s, 'minnie') ? v * 1.25 : v), 0, 100); }
 
@@ -179,9 +207,9 @@ export class Sim {
   seatList() { const out = []; for (const [key, r] of Object.entries(this.s.rooms)) { const d = ROOMS[r.k]; if (!d.seats) continue; for (let i = 0; i < d.seats[r.lv - 1]; i++) out.push({ id: `${key}:${i}`, key, r, d, x: roomX(+key.split(',')[1]) + d.pos[i], f: +key.split(',')[0] }); } return out; }
   findSeat(c) {
     const T = TYPES[c.type], hot = season(this.s).ice > 1.5;
-    const free = this.seatList().filter(q => !this.taken.has(q.id) && !this.dirty.has(q.id));
+    const wet = flooded(this.s) && !perk(this.s, 'anchor'), free = this.seatList().filter(q => !this.taken.has(q.id) && !this.dirty.has(q.id) && !(wet && !q.f));
     if (!free.length) return null;
-    return free.map(q => { const v = vibe(this.s, q.key); return { q, sc: q.d.comfort[q.r.lv - 1] + (T.room === q.r.k ? 0.7 : 0) + v.smell * 0.2 - v.noise * T.quiet * 0.35 - (q.r.k === 'garden' && hot ? 0.4 : 0) - q.f * 0.05 + R() * 0.3 }; }).sort((a, b) => b.sc - a.sc)[0].q;
+    return free.map(q => { const v = vibe(this.s, q.key); return { q, sc: q.d.comfort[q.r.lv - 1] + (T.room === q.r.k ? 0.7 : 0) + (q.d.view || 0) * q.f + v.smell * 0.2 - v.smoke * 0.3 - v.noise * T.quiet * 0.35 - (q.r.k === 'garden' && hot ? 0.4 : 0) - q.f * 0.05 + R() * 0.3 }; }).sort((a, b) => b.sc - a.sc)[0].q;
   }
   tickCustomers(dt) {
     const s = this.s, patB = (perk(s, 'chart') ? 0.8 : 1) * this.crew.reduce((a, w) => a * (w.pat || 1), 1);
@@ -193,13 +221,15 @@ export class Sim {
         c.waited += dt * patB * (c.smiled ? 0.6 : 1);
         if (c.st === 'queue' && there && c.qi === 0) { c.ot = (c.ot || 0) + dt; if (c.ot > 0.45) { this.order(c); changed = true; } }
         if (c.waited > T.pat * 1.15 && !(c.ticket?.by && c.ticket.prog > 0.4)) { c.angry = true; if (c.ticket) { this.tickets = this.tickets.filter(t => t !== c.ticket); const w = this.crew.find(a => a.job === c.ticket); if (w) { w.st = 'idle'; w.job = null; } } this.finish(c, 'wait'); changed = true; }
-      } else if (c.st === 'toseat' && there) { c.st = 'sit'; c.t = T.stay * rand(0.75, 1.25); c.full = c.t; } else if (c.st === 'sit') {
+      } else if (c.st === 'toseat' && there) { c.st = 'sit'; c.t = T.stay * (c.seat.d.stay || 1) * rand(0.75, 1.25); c.full = c.t; } else if (c.st === 'sit') {
         c.t -= dt;
         if (c.t <= 0) {
-          this.taken.delete(c.seat.id); if (R() < 0.55) this.dirty.set(c.seat.id, { x: c.seat.x, f: c.seat.f, drink: c.drink });
+          this.taken.delete(c.seat.id); if (R() < (perk(s, 'nid') ? 0.28 : 0.55)) this.dirty.set(c.seat.id, { x: c.seat.x, f: c.seat.f, drink: c.drink });
           if (T.refill && R() < T.refill && s.clock < CLOSE - 1) { const p = Math.round(priceOf(s, c.drink) * 0.9 / 5) * 5; this.earn(p, 1); this.spend(p * 0.25); s.today.cups++; s.stats.cups++; s.week.cups++; }
-          const wc = Object.entries(s.rooms).find(([, r]) => r.k === 'toilet');
-          if (R() < 0.38) { if (wc) { const [f, col] = wc[0].split(',').map(Number); c.st = 'towc'; this.go(c, roomX(col) + (R() < 0.5 ? 59 : 115), f); continue; } c.noWc = true; }
+          const goTo = ([key]) => { const [f, col] = key.split(',').map(Number); c.st = 'towc'; this.go(c, roomX(col) + (R() < 0.5 ? 59 : 115), f); }, find = k => Object.entries(s.rooms).find(([, r]) => r.k === k);
+          if (T.sand && s.count.shower && R() < 0.4) { goTo(find('shower')); continue; }
+          const wc = find('toilet');
+          if (R() < 0.38) { if (wc) { goTo(wc); continue; } c.noWc = true; }
           this.leave(c);
         }
       } else if (c.st === 'towc' && there) { c.st = 'wc'; c.t = rand(2, 3.5); } else if (c.st === 'wc') { c.t -= dt; if (c.t <= 0) this.leave(c); } else if (c.st === 'topose' && there) { c.st = 'pose'; c.t = 2.6; c.dir = 1; } else if (c.st === 'pose') { c.t -= dt; if (c.t <= 0) this.finish(c); } else if (c.st === 'out' && there) c.gone = true;
@@ -224,6 +254,12 @@ export class Sim {
     this.spend(Math.round(RECIPES[c.drink].p * 0.3 * (1 - (roast ? 0.1 + roast * 0.1 : 0)) * (perk(s, 'rival') ? 0.88 : 1) * buff(s, 'cost')));
     let inc = c.price; const bk = Object.values(s.rooms).filter(r => r.k === 'bakery').reduce((a, r) => Math.max(a, r.lv), 0);
     if (bk && R() < 0.14 + bk * 0.14) { inc += 45; this.spend(15); c.cake = true; }
+    if (s.loc === 'beach') { // ของขายเสริมริมหาด
+      const lv = k => Object.values(s.rooms).filter(r => r.k === k).reduce((a, r) => Math.max(a, r.lv), 0), gl = lv('grill'), sf = TYPES[c.type].surf ? lv('surf') : 0;
+      if (gl && R() < 0.14 + gl * 0.14) { inc += 60; this.spend(22); }
+      if (sf && R() < 0.1 + sf * 0.12) { inc += 90; this.spend(10); }
+      s.stats.bcups = (s.stats.bcups || 0) + 1; if (flooded(s)) s.stats.wet = (s.stats.wet || 0) + 1;
+    }
     this.earn(inc); this.emit('pop', { x: c.x, f: c.f, t: `+${inc}` });
     c.roast = roast; s.today.cups++; s.week.cups++; s.stats.cups++; s.sold[c.drink] = (s.sold[c.drink] || 0) + 1;
     if ([20, 60, 150].includes(s.sold[c.drink])) this.emit('toast', { t: `ชง${RECIPES[c.drink].n}คล่องขึ้น ราคาขายขึ้น 8%`, good: 1 });
@@ -244,7 +280,9 @@ export class Sim {
       const r = c.seat.r, v = vibe(s, c.seat.key);
       add(r.k === 'cat' ? 'cat' : 'cozy', c.seat.d.comfort[r.lv - 1] + (T.room === r.k ? 0.15 : 0));
       add('smell', v.smell > 0 ? 0.2 * v.smell : 0.4 * v.smell);
-      add('noise', -v.noise * T.quiet * 0.42);
+      add('noise', -v.noise * T.quiet * 0.42); add('smoke', -0.35 * v.smoke); add('view', (c.seat.d.view || 0) * c.seat.f);
+      if (!c.seat.f && flooded(s) && !perk(s, 'anchor')) add('tide', -0.6);
+      if (T.sand) add(s.count.shower ? 'rinse' : 'sand', s.count.shower ? 0.15 : -0.55);
       if (r.k === 'garden') add(season(s).ice > 1.5 ? 'hot' : 'cozy', season(s).ice > 1.5 ? -0.5 : 0.2);
     }
     if (c.noSeat) add('seat', -0.75);
@@ -263,13 +301,14 @@ export class Sim {
     }
     if (why && !good) this.count(why);
     c.score = score; c.mood = score >= 4 ? 1 : score < 2.8 ? -1 : 0;
-    s.stars += (score - s.stars) * 0.022;
+    s.stars += (score - s.stars) * 0.022; if (s.loc === 'beach' && !s.saved && score >= 3.9) this.sign(R() < (perk(s, 'win') ? 0.3 : 0) ? 2 : 1, c);
     this.addFame((score - 3.25) * 0.085 * (T.famous || 1));
     if (why && (R() < (good ? 0.16 : 0.5) || c.reg)) this.post({ n: c.reg ? REGS[c.reg].n : T.n, look: c.look, st: Math.round(score), t: pick((good ? PRAISE : SAY)[why]), why: good ? null : why, day: s.day });
     if (c.reg && !forced) this.heart(c, score);
     c.st = 'out'; this.go(c, R() < 0.5 ? -170 : 1120, GEO.WALK);
     if (c.mood) this.emit('mood', { x: c.x, f: c.f, m: c.mood });
   }
+  sign(n, c) { const s = this.s; s.signs = Math.max(0, s.signs + n); if (c) this.emit('sign', { x: c.x, f: c.f }); if (s.signs >= SIGN_GOAL && !s.saved) { s.saved = true; this.emit('saved'); } }
   post(p) { const s = this.s; p.id = s.nextId++; s.feed.unshift(p); s.feed = s.feed.slice(0, 40); this.emit('post', { p }); }
   heart(c, score) {
     const s = this.s, first = !s.regs[c.reg], r = s.regs[c.reg] ||= { h: 0, ch: 0 };
@@ -297,18 +336,18 @@ export class Sim {
   /* ── การกระทำของผู้เล่น ── */
   smile(id) { const c = this.cs.find(x => x.id === id), s = this.s; if (!c || c.smiled || !['in', 'queue', 'wait'].includes(c.st)) return false; c.smiled = true; c.waited *= 0.6; s.stats.smiles = (s.stats.smiles || 0) + 1; return true; }
   wipe(id) { const d = this.dirty.get(id); if (!d) return false; this.dirty.delete(id); const s = this.s; s.stats.cleaned = (s.stats.cleaned || 0) + 1; this.earn(5, 1); this.emit('pop', { x: d.x, f: d.f, t: '+5' }); return true; }
-  canBuild(key, k) { const [f] = key.split(',').map(Number), d = ROOMS[k]; return !d.fixed && !this.s.rooms[key] && f < this.s.floors && f >= (d.minF || 0); }
+  canBuild(key, k) { const [f] = key.split(',').map(Number), d = ROOMS[k]; return !d.fixed && !this.s.rooms[key] && f < this.s.floors && f >= (d.minF || 0) && here(this.s, d); }
   build(key, k) { const s = this.s; if (!this.canBuild(key, k) || !this.pay(ROOMS[k].cost[0])) return false; s.rooms[key] = { k, lv: 1 }; s.stats.built = (s.stats.built || 0) + 1; recount(s); this.noisy(); return true; }
   noisy() { const s = this.s; for (const [key, r] of Object.entries(s.rooms)) if (r.k === 'work' && neighbors(key).some(n => s.rooms[n]?.k === 'stage')) s.flags.noisy = true; }
   upgrade(key) { const r = this.s.rooms[key], d = ROOMS[r.k]; if (r.lv >= 3 || !this.pay(d.cost[r.lv])) return false; r.lv++; return true; }
   sellValue(key) { const r = this.s.rooms[key]; return Math.round(ROOMS[r.k].cost.slice(0, r.lv).reduce((a, b) => a + b, 0) * 0.5); }
   sell(key) {
     const s = this.s, v = this.sellValue(key); delete s.rooms[key]; s.money += v; recount(s);
-    for (const c of this.cs) if (c.seat?.key === key && ['toseat', 'sit'].includes(c.st)) { this.taken.delete(c.seat.id); this.finish(c); } else if ((['towc', 'wc'].includes(c.st) && !s.count.toilet) || (['topose', 'pose'].includes(c.st) && !s.count.photo)) this.finish(c);
+    for (const c of this.cs) if (c.seat?.key === key && ['toseat', 'sit'].includes(c.st)) { this.taken.delete(c.seat.id); this.finish(c); } else if ((['towc', 'wc'].includes(c.st) && !s.count.toilet && !s.count.shower) || (['topose', 'pose'].includes(c.st) && !s.count.photo)) this.finish(c);
     for (const k of [...this.dirty.keys()]) if (k.startsWith(key + ':')) this.dirty.delete(k);
     return v;
   }
-  addFloor() { const s = this.s; if (s.floors >= GEO.MAXF || !this.pay(FLOOR_COST[s.floors])) return false; s.floors++; return true; }
+  addFloor() { const s = this.s; if (s.floors >= GEO.MAXF || !this.pay(floorCost(s))) return false; s.floors++; return true; }
   buyDeed() { const s = this.s; if (s.owned || !this.pay(DEED)) return false; s.owned = true; this.emit('win'); return true; }
   mix(b, a) {
     const s = this.s, key = `${b}+${a}`; if (s.tried[key] || !this.pay(researchCost(s))) return null; s.tried[key] = 1;
@@ -327,21 +366,22 @@ export class Sim {
     if (k === 'sorry') { s.stars = clamp(s.stars + 0.025, 1, 5); res = pick(REPLY_RES.sorry); } else if (k === 'coupon') { s.stars = clamp(s.stars + 0.045, 1, 5); this.addFame(1.2); res = pick(REPLY_RES.coupon); } else if (R() < 0.5) { this.addFame(5); s.stats.sassyWin = (s.stats.sassyWin || 0) + 1; res = pick(REPLY_RES.sassyWin); } else { this.addFame(-3); s.stars = clamp(s.stars - 0.06, 1, 5); s.stats.sassyLose = (s.stats.sassyLose || 0) + 1; res = pick(REPLY_RES.sassyLose); }
     p.re = { k, res }; return res;
   }
-  fireEvent() { const s = this.s; let pool = EVENTS.filter(e => (!e.cond || e.cond(s)) && !s.seen.includes(e.id)); if (!pool.length) { s.seen = s.seen.slice(-6); pool = EVENTS.filter(e => (!e.cond || e.cond(s)) && !s.seen.includes(e.id)); } const e = pick(pool); s.seen.push(e.id); s.lastEvent = s.day; this.emit('event', { e }); }
+  fireEvent() { const s = this.s, fresh = () => EVENTS.filter(e => here(s, e) && (!e.cond || e.cond(s)) && !s.seen.includes(e.id)); let pool = fresh(); if (!pool.length) { s.seen = s.seen.slice(-6); pool = fresh(); } const e = pick(pool); s.seen.push(e.id); s.lastEvent = s.day; this.emit('event', { e }); }
   choose(e, i) {
     const s = this.s, c = e.c[i], p = typeof c.p === 'function' ? c.p(s) : c.p ?? 1, o = R() < p ? c : { ...c.alt }, d = o.do; const fx = [];
     if (d.m) { s.money += d.m; if (d.m > 0) { s.today.inc += d.m; s.week.inc += d.m; } else { s.today.cost -= d.m; s.week.cost -= d.m; } fx.push(['เงิน', d.m]); }
     if (d.f) { this.addFame(d.f); fx.push(['ชื่อเสียง', d.f]); }
     if (d.s) { s.stars = clamp(s.stars + d.s, 1, 5); fx.push(['คะแนนร้าน', d.s]); }
+    if (d.sign && !s.saved) { this.sign(d.sign); fx.push(['ลายเซ็น', d.sign]); }
     if (d.mood && s.staff.length) { for (const w of s.staff) w.mood = clamp(w.mood + d.mood, 0, 100); fx.push(['ใจทีมงาน', d.mood]); }
     if (d.buff) { s.buffs = s.buffs.filter(b => b.k !== d.buff[0]); s.buffs.push({ k: d.buff[0], d: d.buff[1] }); fx.push([BUFFS[d.buff[0]][0], `${d.buff[1]} วัน`]); }
     s.stats.events = (s.stats.events || 0) + 1;
     return { r: o.r, fx };
   }
   checkGoals() {
-    const s = this.s, q = QUESTS[s.quest];
+    const s = this.s, q = questsOf(s)[s.quest];
     if (q && !s.qready && q.v(s) >= q.n) { s.qready = true; this.emit('quest'); }
     for (const [id, n, , f] of LEGENDS) if (!s.legends[id] && f(s)) { s.legends[id] = s.day; this.emit('legend', { n }); }
   }
-  claim() { const s = this.s; if (!s.qready) return 0; const r = QUESTS[s.quest].r; s.money += r; s.quest++; s.qready = false; return r; }
+  claim() { const s = this.s; if (!s.qready) return 0; const r = questsOf(s)[s.quest].r; s.money += r; s.quest++; s.qready = false; return r; }
 }
