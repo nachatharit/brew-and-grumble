@@ -50,7 +50,7 @@ export class UI {
   toast(t, k = '') { const e = document.createElement('div'); e.className = 'toast ' + k; e.textContent = t; const box = $('#toasts'); box.append(e); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => e.remove(), 2600 + t.length * 28); }
 
   /* ── แผ่นเมนู ── */
-  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = this.sure = null; if (name === 'save') { this.saved = this.app.save(); this.code = ''; encode(this.app.sim.snapshot()).then(c => { this.code = c; if (this.cur === 'save') this.render(); }); } if (name === 'photo') { this.shot = null; this.pick = 0; this.shoot(); } if (name === 'save' || name === 'load') this.pre = this.err = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
+  open(name, arg) { this.cur = name; this.arg = arg ?? null; this.tab = this.sure = null; if (name === 'save') { this.saved = this.app.save(); this.code = ''; encode(this.app.sim.snapshot()).then(c => { this.code = c; if (this.cur === 'save') this.render(); }); } if (name === 'photo') { this.pick = 0; this.shoot(); } if (name === 'save' || name === 'load') this.pre = this.err = null; if (name === 'menu') this.lab = { b: 'coffee', a: null, res: null }; this.back = document.activeElement; this.render(true); $('#sheet').focus({ preventScroll: true }); }
   close(force) { if (!this.cur || (this.lock && !force)) return; this.cur = null; this.lock = false; $('#sheet').hidden = $('#veil').hidden = true; document.body.classList.remove('busy'); this.app.save(); this.next(); if (!this.cur) this.back?.focus?.({ preventScroll: true }); }
   queue(name, data) { this.q.push([name, data]); if (!this.cur) this.next(); }
   next() { const n = this.q.shift(); if (n) { this.open(n[0], n[1]); sfx(n[0] === 'over' ? 'bad' : 'bell'); } }
@@ -114,13 +114,12 @@ export class UI {
   _save() {
     const s = this.s; return { t: 'เซฟเกม', m: '', b: `<div class="card"><div><h4>${this.saved ? 'เซฟแล้ว' : 'เบราว์เซอร์นี้ไม่ยอมให้เก็บเซฟ'}</h4><p class="small">${this.saved ? `${esc(s.shop)}${s.park ? ` · ${PLACE[s.loc]}` : ''} · วันที่ ${s.day} เวลา ${hm(s.clock)} น.<br>เกมเซฟเองทุก 10 วินาทีและตอนปิดหน้าเว็บ` : 'คัดลอกรหัสเซฟข้างล่างเก็บไว้แทน'}</p></div></div><h3>ย้ายไปเล่นเครื่องอื่น</h3><p class="small dim">คัดลอกรหัสนี้ แล้วไปวางที่ปุ่ม “มีรหัสเซฟจากเครื่องอื่น” หน้าแรก เก็บไว้เป็นตัวสำรองก็ได้</p><textarea class="code" id="outcode" readonly aria-label="รหัสเซฟ">${this.code || 'กำลังสร้างรหัส…'}</textarea><button class="btn grn wide" data-a="copy" ${this.code ? '' : 'disabled'}>คัดลอกรหัสเซฟ</button><h3>โหลดจากรหัส</h3>${this.loader()}` };
   }
-  shoot() { // ทำไฟล์รูปไว้ก่อน เพราะมือถือยอมเปิดหน้าต่างแชร์เฉพาะตอนนิ้วเพิ่งแตะปุ่ม
-    const { view, sim } = this.app, s = this.s, cv = shopCard(view, sim, s.feed[this.pick % s.feed.length]); cv.toBlob(b => {
-      const old = this.shot; this.shot = { file: new File([b], `brew-and-grumble-day${s.day}.png`, { type: 'image/png' }), url: URL.createObjectURL(b), r: cv.width / cv.height }; if (this.cur === 'photo') this.render(); if (old) URL.revokeObjectURL(old.url);
-    });
+  shoot() { // แปลงเป็นไฟล์ทันที: toBlob รอให้เครื่องว่างก่อน ช้าได้เป็นวินาที และหน้าต่างแชร์ต้องเปิดตอนนิ้วเพิ่งแตะปุ่ม
+    const { view, sim } = this.app, s = this.s, cv = shopCard(view, sim, s.feed[this.pick % s.feed.length]), png = Uint8Array.from(atob(cv.toDataURL().split(',')[1]), c => c.charCodeAt(0)), file = new File([png], `brew-and-grumble-day${s.day}.png`, { type: 'image/png' });
+    if (this.shot) URL.revokeObjectURL(this.shot.url); this.shot = { file, url: URL.createObjectURL(file), r: cv.width / cv.height };
   }
   _photo() {
-    const p = this.shot; if (!p) return { t: 'รูปร้าน', m: '', b: '<div class="shot"></div>' }; const share = navigator.canShare?.({ files: [p.file] });
+    const p = this.shot, share = navigator.canShare?.({ files: [p.file] });
     return { t: 'รูปร้าน', m: '', b: `<img class="shot" style="aspect-ratio:${p.r}" src="${p.url}" alt="รูปร้าน ${esc(this.s.shop)} ทั้งตึก"><div class="btns">${share ? '<button class="btn grn" data-a="share">แชร์รูป</button>' : ''}<a class="btn ${share ? '' : 'grn'}" href="${p.url}" download="${p.file.name}">บันทึกรูป</a>${this.s.feed.length > 1 ? '<button class="btn" data-a="quote">เปลี่ยนคำบ่น</button>' : ''}</div><p class="small dim" style="margin-top:10px">ถ้ากดแล้วไม่มีอะไรเกิดขึ้น แตะค้างที่รูปแล้วเลือกบันทึก</p>` };
   }
   _load() { return { t: 'โหลดจากรหัสเซฟ', m: '', b: this.loader() }; }
@@ -173,7 +172,7 @@ export class UI {
       case 'choose': this.arg = { ...this.arg, done: sim.choose(this.arg, +v) }; snd = 'bell'; break;
       case 'opt': opt[v] = !opt[v]; localStorage.setItem('chongpai.opt', JSON.stringify(opt)); music(); break;
       case 'copy': navigator.clipboard.writeText(this.code).then(() => this.toast('คัดลอกรหัสแล้ว', 'good'), () => { $('#outcode').select(); this.toast('เลือกรหัสไว้ให้แล้ว กดคัดลอกจากเมนูของเครื่อง'); }); return sfx('good');
-      case 'quote': this.pick++; sfx('tap'); return this.shoot();
+      case 'quote': this.pick++; this.shoot(); break;
       case 'share': return navigator.share({ files: [this.shot.file] }).catch(e => { if (e.name !== 'AbortError') this.toast('แชร์จากเบราว์เซอร์นี้ไม่ได้ ลองบันทึกรูปแทน', 'bad'); });
       case 'check': decode($('#incode').value).then(p => { this.pre = p; sfx('bell'); }, () => { this.err = 'รหัสนี้ใช้ไม่ได้ อาจคัดลอกมาไม่ครบ ลองคัดลอกใหม่ทั้งก้อน'; sfx('bad'); }).then(() => this.render()); return;
       case 'load': { const p = this.pre; this.close(true); sfx('good'); this.app.start(p); return this.toast(`กลับมาที่ร้าน ${p.shop} แล้ว`, 'good'); }
