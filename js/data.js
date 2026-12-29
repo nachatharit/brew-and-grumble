@@ -299,4 +299,4 @@ for (const [o, b] of [[TYPES, B.TYPES], [REGS, B.REGS]]) for (const [k, v] of Ob
 EVENTS.push(...B.EVENTS.map(e => ({ ...e, at: 'beach' }))); LEGENDS.push(...B.LEGENDS);
 export const BEACH_QUESTS = B.QUESTS, BEACH_ADDS = Object.keys(B.ADDS);
 export const PLACE = { soi: 'สาขาซอยขมชื่น', beach: 'สาขาหาดหวานน้อย' };
-export { BRANCH_COST, SIGN_GOAL, BEACH_FLOOR, SAIT, HAIR as BEACH_HAIR, ACC as BEACH_ACC } from './beach.js';
+export { BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, SAIT, HAIR as BEACH_HAIR, ACC as BEACH_ACC } from './beach.js';

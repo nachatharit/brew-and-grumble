@@ -1,5 +1,5 @@
 // ตรรกะเกมล้วน ไม่แตะ DOM รันใน node ได้ (ดู test/balance.mjs)
-import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
+import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
 
 let R = Math.random;
 export const setRng = f => { R = f; };
@@ -35,7 +35,11 @@ export const here = (s, d) => !d.at || d.at === s.loc;
 export const questsOf = s => s.loc === 'beach' ? BEACH_QUESTS : QUESTS;
 export const floorCost = s => (s.loc === 'beach' ? BEACH_FLOOR : FLOOR_COST)[s.floors];
 export const bossGone = away => Math.max(0.3, 0.65 - away * 0.03); // ยิ่งเจ้าของไม่อยู่นาน สาขานั้นยิ่งส่งเงินน้อย
-export const parkPay = s => !s.park ? 0 : s.park.staff.length ? Math.round(s.park.avg * (s.park.avg > 0 ? bossGone(s.park.away) : 1)) : -upkeep(s.park);
+// เงินที่อีกสาขาส่งมาต่อคืน หักค่าจ้างผู้จัดการแล้ว m = ผู้จัดการ { id, d: ดูแลมาแล้วกี่คืน }
+export function parkPay(s, m = s.mgrs[s.park?.loc]) {
+  const p = s.park, M = m && MANAGERS[m.id]; if (!p) return 0; if (!p.staff.length) return -upkeep(p);
+  return Math.round(p.avg * (p.avg <= 0 ? 1 : M ? M.share(m.d) : bossGone(p.away))) - (M ? M.wage : 0);
+}
 function beachShop(s) {
   return { loc: 'beach', away: 0, avg: 0, rooms: { '0,0': { k: 'counter', lv: 1 }, '0,1': { k: 'deck', lv: 1 } }, floors: 1, fame: 12, stars: 3.6, staff: [], cands: [], menu: [...s.known].sort((a, b) => RECIPES[b].p - RECIPES[a].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, 4), price: {}, feed: [], tally: {}, lastTally: {}, buffs: [], replies: 0, hist: [], quest: 0, qready: false, seen: [], lastEvent: s.day, weather: 'sun' };
 }
@@ -65,7 +69,7 @@ export function vibe(s, key, k = s.rooms[key]?.k) {
 
 export class Sim {
   constructor(state) {
-    state.loc ||= 'soi'; this.s = state; recount(state);
+    state.loc ||= 'soi'; state.mgrs ||= {}; this.s = state; recount(state);
     this.cs = []; this.tickets = []; this.dirty = new Map(); this.taken = new Set(); this.out = []; this.sched = [];
     this.crew = []; this.night = 0; this.uid = 1;
     const { run, clock, today } = state; delete state.run;
@@ -129,8 +133,8 @@ export class Sim {
     s.replies = 0;
     s.hist.push({ d: s.day, inc: s.today.inc, cost: s.today.cost, cups: s.today.cups }); s.hist = s.hist.slice(-14);
     if (s.loc === 'beach' && perk(s, 'dan')) this.addFame(1);
-    const branch = parkPay(s); if (s.park) { s.money += branch; s.week.branch = (s.week.branch || 0) + branch; s.park.away++; s.park.fame = Math.max(12, s.park.fame * 0.985); }
-    this.emit('dayEnd', { ...s.today, branch, day: s.day, loc: s.loc });
+    const branch = parkPay(s); let signs = 0; if (s.park) { s.money += branch; s.week.branch = (s.week.branch || 0) + branch; s.park.away++; signs = this.managerNight(); }
+    this.emit('dayEnd', { ...s.today, branch, signs, day: s.day, loc: s.loc });
     if (s.day % 7 === 0) this.weekEnd();
     s.day++;
   }
@@ -141,6 +145,12 @@ export class Sim {
     this.emit('week', { bill });
   }
   /* ── สาขา ── */
+  managerNight() { // ผู้จัดการทำงานเฉพาะคืนที่เจ้าของไม่อยู่และสาขามีทีมงาน
+    const s = this.s, p = s.park, m = p.staff.length ? s.mgrs[p.loc] : null; if (!m) { p.fame = Math.max(12, p.fame * 0.985); return 0; }
+    const M = MANAGERS[m.id]; m.d++; p.fame = Math.min(100, p.fame + (M.fame || 0)); if (!M.sign || p.loc !== 'beach' || s.saved) return 0; this.sign(M.sign); return M.sign;
+  }
+  hireManager(id, loc) { const s = this.s; if (!s.park || s.mgrs[loc] || Object.values(s.mgrs).some(m => m.id === id) || !this.pay(MGR_FEE)) return false; s.mgrs[loc] = { id, d: 0 }; return true; }
+  fireManager(loc) { delete this.s.mgrs[loc]; }
   openBranch() { const s = this.s; if (!s.owned || s.park || this.night > 0 || !this.pay(BRANCH_COST)) return false; s.park = beachShop(s); s.signs = 0; s.beachDay = s.day; s.loans = 0; return this.travel(); }
   travel() { // ปิดร้านเร็ว เดินทางตอนกลางคืน ถึงอีกสาขาเช้าวันถัดไป
     const s = this.s; if (!s.park || this.night > 0) return false;

@@ -1,7 +1,7 @@
 // กติกาสองสาขา: เดินทาง น้ำขึ้น เซฟ: node test/branch.mjs
 import assert from 'node:assert/strict';
 import { Sim, newState, flooded, tideDay, parkPay, bossGone, here, rentOf } from '../js/sim.js';
-import { ROOMS, BRANCH_COST, SIGN_GOAL } from '../js/data.js';
+import { ROOMS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS } from '../js/data.js';
 import { encode, decode } from '../js/save.js';
 const run = (sim, n) => { for (let i = 0; i < n; i++) { sim.tick(.06); for (const o of sim.out.splice(0)) if (o.type === 'event') sim.choose(o.e, 0); } };
 const until = (sim, f, max = 40000) => { while (!f() && max-- > 0) run(sim, 1); assert(max > 0, 'รอไม่ถึง'); };
@@ -25,5 +25,15 @@ const back = await decode(await encode(snap)); assert.deepEqual(back.park, snap.
 const sea = JSON.stringify([s.rooms, s.floors]); assert(a.travel() && s.loc === 'soi' && s.floors === 2 && s.count.work === 1 && !s.count.shower); assert(!a.travel(), 'กลางคืนเดินทางซ้ำไม่ได้'); assert(rentOf(s) === 0 && rentOf({ ...s, ...s.park }) > 0);
 until(a, () => !a.night); until(a, () => s.day % 7 === 0 && a.night === 0 && s.clock > 20); const seen = []; until(a, () => { seen.push(...a.out.filter(o => o.type === 'week')); return s.day % 7 === 1; }, 4000);
 until(a, () => !a.night); assert(a.travel()); assert.equal(JSON.stringify([s.rooms, s.floors]), sea, 'สาขาหาดต้องอยู่ครบ');
+// ผู้จัดการ: จ้างสาขาละคน ส่งเงินไม่ลดตามวัน และคุ้มเฉพาะเมื่อสาขาใหญ่พอ
+until(a, () => !a.night); s.money = 90000; const p = s.park, base = MGR_FEE; assert(p.loc === 'soi' && !Object.keys(s.mgrs).length);
+assert(a.hireManager('tidy', 'soi') && s.money === 90000 - base && !a.hireManager('chat', 'soi') && !a.hireManager('tidy', 'beach'), 'สาขาละคน คนละสาขา');
+const total = (avg, id, nights) => { let sum = 0; for (let i = 0; i < nights; i++) sum += parkPay({ mgrs: {}, park: { ...p, avg, away: i } }, id && { id, d: i }); return sum; };
+for (const id of Object.keys(MANAGERS)) { assert(total(5000, id, 30) - base > total(5000, null, 30), `${id} ต้องคุ้มเมื่อทิ้งร้านใหญ่ไว้นาน`); assert(total(1000, id, 30) - base < total(1000, null, 30), `${id} ต้องไม่คุ้มกับร้านเล็ก`); }
+assert(total(5000, 'calm', 40) > total(5000, 'tidy', 40) && total(5000, 'calm', 6) < total(5000, 'tidy', 6), 'ลุงเฉยต้องแพ้ช่วงแรกแล้วแซง');
+const fame = p.fame, nd = s.day; until(a, () => s.day > nd); assert(p.fame === fame && s.mgrs.soi.d === 1); until(a, () => !a.night);
+a.fireManager('soi'); assert(a.hireManager('chat', 'beach')); const g0 = s.signs, d0 = s.day; assert(a.travel() && s.mgrs.beach.d === 0, 'อยู่เองผู้จัดการไม่ทำงาน'); until(a, () => !a.night); const g1 = s.signs; until(a, () => s.day > d0 + 1); assert(s.signs === g1 + MANAGERS.chat.sign && s.mgrs.beach.d === 1 && g1 >= g0);
+const ms = JSON.parse(JSON.stringify(a.snapshot())); assert.deepEqual((await decode(await encode(ms))).mgrs, ms.mgrs); await assert.rejects(decode(await encode({ ...ms, mgrs: { soi: { id: 'ไม่มีคนนี้', d: 0 } } }))); delete ms.mgrs; assert.deepEqual(new Sim(ms).s.mgrs, {}, 'เซฟก่อนมีผู้จัดการต้องเปิดได้');
+until(a, () => !a.night); assert(a.travel() && s.loc === 'beach');
 s.signs = SIGN_GOAL - 1; a.sign(1); assert(s.saved && rentOf(s) === 0); const g = s.signs; until(a, () => !a.night); run(a, 1500); assert.equal(s.signs, g, 'ครบแล้วหยุดนับ');
 console.log('ผ่านทุกข้อ');

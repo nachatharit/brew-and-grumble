@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { Sim, newState, setRng, staffCap, menuCap, rentOf, floorCost, here } from '../js/sim.js';
-import { ROOMS, RECIPES, BASES, ADDS, FLOOR_COST, DEED, GEO, TYPES, REGS, EVENTS, SAY, WHY, FIX, DUDS, BRANCH_COST, BEACH_ADDS } from '../js/data.js';
+import { ROOMS, RECIPES, BASES, ADDS, FLOOR_COST, DEED, GEO, TYPES, REGS, EVENTS, SAY, WHY, FIX, DUDS, BRANCH_COST, BEACH_ADDS, MGR_FEE } from '../js/data.js';
 
 // ── ข้อมูลอ้างอิงกันถูกต้อง ──
 const mixes = Object.values(RECIPES).map(r => r.mix);
@@ -27,7 +27,8 @@ function play(seed, skill, maxDay = 220) {
     if (skill === 0) return; // บอทไม่ทำอะไรเลย
     if (s.owned && !s.park && s.money > BRANCH_COST + 1500) { sim.openBranch(); mark('เปิดสาขาหาด'); return; }
     if (skill > 1 && s.park && !sim.night && s.clock > 19.5 && (s.loc === 'soi' || s.park.away >= 9)) { sim.travel(); return; }
-    const sea = s.loc === 'beach', plan = sea ? SEA : PLAN;
+    const sea = s.loc === 'beach', plan = sea ? SEA : PLAN, boss = process.env.MGR ?? ['tidy', 'chat', 'calm'][seed % 3];
+    if (boss && sea && !s.mgrs.soi && s.money > MGR_FEE + 1500 && sim.hireManager(boss, 'soi')) mark('จ้างผู้จัดการ');
     if (sea && s.money > 2000 && rng() < 0.2 && s.known.filter(k => RECIPES[k].at).length < 6) { sim.mix(Object.keys(BASES)[Math.floor(rng() * 4)], BEACH_ADDS[Math.floor(rng() * 3)]); s.menu = [...s.known].sort((x, y) => RECIPES[y].p - RECIPES[x].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, menuCap(s)); }
     const keep = (rentOf(s) + (s.park ? rentOf({ ...s, ...s.park }) : 0)) * (s.day % 7 > 3 ? 1 : 0.4) + 300;
     if (s.money > keep + 200 && s.known.length < 14 && rng() < 0.4) { const b = Object.keys(BASES)[Math.floor(rng() * 4)], a = Object.keys(ADDS)[Math.floor(rng() * 13)]; sim.mix(b, a); if (s.known.length > menuCap(s)) { s.menu = [...s.known].sort((x, y) => RECIPES[y].p - RECIPES[x].p).filter(k => !RECIPES[k].tags.includes('weird')).slice(0, menuCap(s)); } }
