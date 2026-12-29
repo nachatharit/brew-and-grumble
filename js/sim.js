@@ -1,5 +1,5 @@
 // ตรรกะเกมล้วน ไม่แตะ DOM รันใน node ได้ (ดู test/balance.mjs)
-import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
+import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, eventOf, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
 import { RIVALS, CUP_FEE, PREP_COST, JURY, HALF, HARDER } from './cup.js';
 import { DECO } from './deco.js';
 
@@ -80,11 +80,12 @@ export function vibe(s, key, k = s.rooms[key]?.k) {
 
 export class Sim {
   constructor(state) {
-    state.loc ||= 'soi'; state.mgrs ||= {}; state.own ||= []; state.deco ||= {}; if (state.park) state.park.deco ||= {}; this.s = state; recount(state);
+    state.loc ||= 'soi'; state.mgrs ||= {}; state.own ||= []; state.deco ||= {}; if (state.park) state.park.deco ||= {}; state.did ||= {}; state.due ||= {}; this.s = state; recount(state);
     this.cs = []; this.tickets = []; this.dirty = new Map(); this.taken = new Set(); this.out = []; this.sched = [];
     this.crew = []; this.night = 0; this.uid = 1;
     const { run, clock, today } = state; delete state.run;
     if (run?.night) this.startDay(); else { this.startDay(true); if (run) { Object.assign(state, { clock, today }); this.sched = run.sched; this.evAt = run.evAt; } }
+    if (state.ev) this.evAt = 0;
   }
   // สถานะสำหรับเซฟ: กลับมาที่เวลาเดิมของวัน คนที่ยังรออยู่จะเดินเข้าร้านใหม่ คนที่ได้แก้วแล้วถือว่ากลับไปแล้ว
   snapshot() {
@@ -407,17 +408,27 @@ export class Sim {
     if (k === 'sorry') { s.stars = clamp(s.stars + 0.025, 1, 5); res = pick(REPLY_RES.sorry); } else if (k === 'coupon') { s.stars = clamp(s.stars + 0.045, 1, 5); this.addFame(1.2); res = pick(REPLY_RES.coupon); } else if (R() < 0.5) { this.addFame(5); s.stats.sassyWin = (s.stats.sassyWin || 0) + 1; res = pick(REPLY_RES.sassyWin); } else { this.addFame(-3); s.stars = clamp(s.stars - 0.06, 1, 5); s.stats.sassyLose = (s.stats.sassyLose || 0) + 1; res = pick(REPLY_RES.sassyLose); }
     p.re = { k, res }; return res;
   }
-  fireEvent() { const s = this.s, fresh = () => EVENTS.filter(e => here(s, e) && (!e.cond || e.cond(s)) && !s.seen.includes(e.id)); let pool = fresh(); if (!pool.length) { s.seen = s.seen.slice(-6); pool = fresh(); } const e = pick(pool); s.seen.push(e.id); s.lastEvent = s.day; this.emit('event', { e }); }
+  // s.ev = เรื่องที่รอคำตอบอยู่ (ปิดเกมแล้วเปิดใหม่ต้องยังอยู่) | s.did = { เรื่อง: [เลือกข้อไหน, วันที่] } | s.due = { เรื่องที่จะตามมา: [ถึงวันที่, เลือกข้อไหน, วันที่เลือก] }
+  fireEvent() {
+    const s = this.s, ok = e => here(s, e) && (!e.cond || e.cond(s)), fresh = () => EVENTS.filter(e => !e.of && ok(e) && !s.seen.includes(e.id)); let e = eventOf(s.ev);
+    if (!e) {
+      let pool = EVENTS.filter(e => s.due[e.id]?.[0] <= s.day && ok(e)); if (!pool.length) pool = fresh(); if (!pool.length) { s.seen = s.seen.slice(-6); pool = fresh(); }
+      e = pick(pool); if (!e.of) s.seen.push(e.id); s.lastEvent = s.day; s.ev = e.id;
+    }
+    this.emit('event', { e });
+  }
   choose(e, i) {
-    const s = this.s, c = e.c[i], p = typeof c.p === 'function' ? c.p(s) : c.p ?? 1, o = R() < p ? c : { ...c.alt }, d = o.do; const fx = [];
+    const s = this.s, c = e.c[i], p = typeof c.p === 'function' ? c.p(s) : c.p ?? 1, win = R() < p, o = win ? c : c.alt, d = o.do; const fx = [];
     if (d.m) { s.money += d.m; if (d.m > 0) { s.today.inc += d.m; s.week.inc += d.m; } else { s.today.cost -= d.m; s.week.cost -= d.m; } fx.push(['เงิน', d.m]); }
     if (d.f) { this.addFame(d.f); fx.push(['ชื่อเสียง', d.f]); }
     if (d.s) { s.stars = clamp(s.stars + d.s, 1, 5); fx.push(['คะแนนร้าน', d.s]); }
     if (d.sign && !s.saved) { this.sign(d.sign); fx.push(['ลายเซ็น', d.sign]); }
     if (d.mood && s.staff.length) { for (const w of s.staff) w.mood = clamp(w.mood + d.mood, 0, 100); fx.push(['ใจทีมงาน', d.mood]); }
     if (d.buff) { s.buffs = s.buffs.filter(b => b.k !== d.buff[0]); s.buffs.push({ k: d.buff[0], d: d.buff[1] }); fx.push([BUFFS[d.buff[0]][0], `${d.buff[1]} วัน`]); }
-    s.stats.events = (s.stats.events || 0) + 1;
-    return { r: o.r, fx };
+    s.stats.events = (s.stats.events || 0) + 1; if (e.of) s.stats.echo = (s.stats.echo || 0) + 1;
+    s.did[e.id] = [i, s.day]; delete s.due[e.id]; delete s.ev;
+    const next = EVENTS.filter(q => q.of === e.id && !s.did[q.id] && !s.due[q.id] && (!q.on || q.on.split(' ').includes(win ? `${i}` : `${i}x`))); for (const q of next) s.due[q.id] = [s.day + q.wait, i, s.day];
+    return { r: o.r, fx, more: next.length };
   }
   checkGoals() {
     const s = this.s, q = questsOf(s)[s.quest];

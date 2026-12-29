@@ -1,6 +1,7 @@
 // เนื้อหาทั้งหมดของเกม: ตัวเลข ข้อความ ตัวละคร (ไม่มีตรรกะเกมในไฟล์นี้)
 import * as B from './beach.js';
 import { DECO, SLOTS } from './deco.js';
+import { ECHOES } from './echoes.js';
 
 export const GEO = { STAIR: 96, RW: 216, WALL: 8, RH: 150, SLAB: 12, COLS: 4, MAXF: 4, WALK: -0.24, DOOR: 34 };
 export const DAY_LEN = 80, OPEN = 7, CLOSE = 21, NIGHT = 3.2;
@@ -299,7 +300,14 @@ for (const [o, b] of [[RECIPES, B.RECIPES], [ADDS, B.ADDS], [DUDS, B.DUDS], [ROO
 for (const [o, b] of [[TYPES, B.TYPES], [REGS, B.REGS]]) for (const [k, v] of Object.entries(b)) o[k] = { ...v, at: 'beach' };
 EVENTS.push(...B.EVENTS.map(e => ({ ...e, at: 'beach' }))); LEGENDS.push(...B.LEGENDS,
   ['deco', 'ร้านนี้มีสไตล์', 'แต่งครบทั้งห้าจุดในสาขาเดียว', s => Object.keys(s.deco).length === Object.keys(SLOTS).length],
-  ['own', 'ช่างแต่งร้านเรียกพี่', 'ซื้อของแต่งร้านครบทุกชิ้น', s => s.own.length === Object.keys(DECO).length]);
+  ['own', 'ช่างแต่งร้านเรียกพี่', 'ซื้อของแต่งร้านครบทุกชิ้น', s => s.own.length === Object.keys(DECO).length],
+  ['echo', 'ซอยนี้ความจำดี', 'มีเรื่องเก่ากลับมาหา 5 เรื่อง', s => s.stats.echo >= 5],
+  ['echo15', 'ไม่มีอะไรจบในวันเดียว', 'มีเรื่องเก่ากลับมาหา 15 เรื่อง', s => s.stats.echo >= 15]);
+export const eventOf = id => EVENTS.find(e => e.id === id);
+for (const e of ECHOES) { const p = eventOf(e.of); EVENTS.push({ who: p?.who, n: p?.n, ...e, at: e.any ? undefined : p?.at }); }
+const told = (day, id, i) => { const e = eventOf(id); return { day, t: e.t.replace(/[“”]/g, ''), c: e.c[i].t.replace(/[“”]/g, '') }; };
+export const memoOf = (s, id) => s.due[id] && told(s.due[id][2], eventOf(id).of, s.due[id][1]); // เรื่องนี้ต่อจากอะไร
+export const recall = s => { const a = Object.entries(s.did).filter(([id]) => typeof eventOf(id).d === 'string'); if (a.length) { const [id, [i, day]] = a[s.day * 7 % a.length]; return told(day, id, i); } }; // เรื่องเก่าหนึ่งเรื่อง วันเดียวกันได้เรื่องเดิม
 export const BEACH_QUESTS = B.QUESTS, BEACH_ADDS = Object.keys(B.ADDS);
 export const PLACE = { soi: 'สาขาซอยขมชื่น', beach: 'สาขาหาดหวานน้อย' };
 export { BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, SAIT, HAIR as BEACH_HAIR, ACC as BEACH_ACC } from './beach.js';

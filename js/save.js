@@ -1,5 +1,5 @@
 // รหัสเซฟ: สถานะเกม → JSON → บีบอัด → ข้อความที่คัดลอกไปวางเครื่องอื่นได้
-import { RECIPES, MANAGERS, PLACE } from './data.js';
+import { RECIPES, MANAGERS, PLACE, eventOf, recall } from './data.js';
 import { RIVALS, PREP } from './cup.js';
 import { DECO } from './deco.js';
 import { Sim, upkeep } from './sim.js';
@@ -19,6 +19,9 @@ export async function decode(code) {
   if (s.park && (s.park.rooms['0,0'].k !== 'counter' || ![s.park.avg, s.park.away, s.park.fame, s.park.stars, s.signs, upkeep(s.park)].every(Number.isFinite) || !s.park.menu.every(k => RECIPES[k]))) throw new Error('ข้อมูลสาขาไม่ครบ');
   if (!Object.entries(s.mgrs || {}).every(([k, m]) => PLACE[k] && MANAGERS[m.id] && Number.isFinite(m.d))) throw new Error('ข้อมูลผู้จัดการไม่ครบ');
   if (!(s.own || []).every((id, i, a) => DECO[id]?.slot && a.indexOf(id) === i) || ![s, s.park || {}].every(q => Object.entries(q.deco || {}).every(([k, id]) => DECO[id]?.slot === k && s.own?.includes(id)))) throw new Error('ข้อมูลของแต่งร้านไม่ครบ');
+  const int = Number.isInteger, { did = {}, due = {}, ev } = s; // เรื่องป่วนที่จำไว้ ต้องชี้ไปหาเรื่องและตัวเลือกที่มีจริง
+  if (!Object.entries(did).every(([k, [i, d]]) => int(i) && int(d) && eventOf(k)?.c[i]) || !Object.entries(due).every(([k, [at, i, d]]) => int(at) && int(i) && int(d) && eventOf(eventOf(k)?.of)?.c[i])
+    || (ev && (!eventOf(ev) || (eventOf(ev).of && !due[ev]) || (typeof eventOf(ev).d === 'function' && !recall({ ...s, did }))))) throw new Error('ข้อมูลเรื่องป่วนไม่ครบ');
   const u = s.cup, o = u?.on; if (u && (!RIVALS[u.k] || ![u.season, u.champ, u.lost, u.run, ...Object.values(u.prac)].every(Number.isFinite) || (o && (![o.from, o.soi, o.beach, o.goal].every(Number.isFinite) || !o.prep.every(p => PREP[p]))))) throw new Error('ข้อมูลการดวลไม่ครบ');
   new Sim(structuredClone(s)).tick(0.05); return s;
 }
