@@ -1,1 +1,1 @@
-{"type": "module", "private": true, "scripts": {"test": "node test/tap.mjs && node test/save.mjs && node test/branch.mjs && node test/balance.mjs"}}
+{"type": "module", "private": true, "scripts": {"test": "node test/tap.mjs && node test/save.mjs && node test/branch.mjs && node test/photo.mjs && node test/balance.mjs"}}

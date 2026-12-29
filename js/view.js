@@ -85,7 +85,7 @@ export class View {
       const y = yOf(f) - GEO.RH; g.save(); g.translate(0, y); g.beginPath(); g.rect(0, 0, GEO.STAIR, 150); g.clip(); hall(g, f, f === s.floors - 1, t); g.restore();
       for (let c = 0; c < GEO.COLS; c++) {
         const key = `${f},${c}`, r = s.rooms[key], x = roomX(c);
-        if (r) { g.drawImage(roomLayer(r.k, r.lv, 'back', sc), x, y, GEO.RW, GEO.RH); if (!closed) this.life(r, x, y + 146, s, t, key); } else { box(g, x, y, GEO.RW, GEO.RH, '#f3dfbb'); box(g, x, y, GEO.RW, 9, 'rgba(59,35,56,.16)'); g.setLineDash([9, 7]); g.strokeStyle = C.plum3; g.lineWidth = 2; g.beginPath(); g.roundRect(x + 12, y + 14, GEO.RW - 24, GEO.RH - 28, 8); g.stroke(); g.setLineDash([]); circ(g, x + 108, y + 62, 15, C.tea); box(g, x + 100, y + 60.4, 16, 3.2, C.milk, 1); box(g, x + 106.4, y + 54, 3.2, 16, C.milk, 1); text(g, 'ต่อห้องตรงนี้', x + 108, y + 92, 13, C.plum); }
+        if (r) { g.drawImage(roomLayer(r.k, r.lv, 'back', sc), x, y, GEO.RW, GEO.RH); if (!closed) this.life(r, x, y + 146, s, t, key); } else { box(g, x, y, GEO.RW, GEO.RH, '#f3dfbb'); box(g, x, y, GEO.RW, 9, 'rgba(59,35,56,.16)'); if (this.photo) { this.soon(x, y); continue; } g.setLineDash([9, 7]); g.strokeStyle = C.plum3; g.lineWidth = 2; g.beginPath(); g.roundRect(x + 12, y + 14, GEO.RW - 24, GEO.RH - 28, 8); g.stroke(); g.setLineDash([]); circ(g, x + 108, y + 62, 15, C.tea); box(g, x + 100, y + 60.4, 16, 3.2, C.milk, 1); box(g, x + 106.4, y + 54, 3.2, 16, C.milk, 1); text(g, 'ต่อห้องตรงนี้', x + 108, y + 92, 13, C.plum); }
       }
       if (f) { pb(g, -24, y + 6, 30, 19, C.pea, 3); text(g, `ชั้น ${f + 1}`, -9, y + 15.6, 10, C.milk); }
     }
@@ -97,6 +97,10 @@ export class View {
     const need = rentAll(s); if (!sea) giantCup(g, 362, Y + 1, need ? s.money / need : 1, this.calm ? 0 : t, s.money >= need);
     plant(g, 446, Y + 1, 1.2, 0); plant(g, 472, Y + 1, .9, 1); pb(g, 560, Y - 24, 40, 24, '#eef1f2', 3); circ(g, 573, Y - 12, 8, C.steel2); circ(g, 573, Y - 12, 3, C.steel); line(g, [690, Y, 690, Y - 52], C.plum, 2); for (const k of [48, 40, 32]) line(g, [690 - k / 2.6, Y - k, 690 + k / 2.6, Y - k], C.plum, 1.6); line(g, [780, Y, 780, Y - 34], C.plum, 2.4); line(g, [900, Y, 900, Y - 34], C.plum, 2.4); path(g, `M780 ${Y - 33} Q840 ${Y - 24} 900 ${Y - 33}`, C.plum, 1.2); for (let i = 0; i < 4; i++) box(g, 794 + i * 25, Y - 29, 17, 19 + i % 2 * 4, [C.pandan, C.milk, C.pink, C.pandan][i], 2);
     if (closed) { g.fillStyle = 'rgba(30,20,50,.62)'; for (let f = 0; f < s.floors; f++) g.fillRect(0, yOf(f) - GEO.RH, BW, GEO.RH); }
+  }
+  soon(x, y) { // ห้องว่างในรูปถ่าย: กล่องลังกับป้ายแปะ แทนปุ่มต่อห้อง
+    const g = this.g; box(g, x, y + 140, GEO.RW, 10, C.kraft); g.save(); g.translate(x + 108, y + 62); g.rotate(-.05); pb(g, -44, -17, 88, 34, '#fffaf0', 3); text(g, 'เร็ว ๆ นี้', 0, 1, 17, C.plum3); g.restore();
+    for (const [i, j, w, h] of [[22, 104, 46, 36], [70, 114, 34, 26], [30, 80, 32, 24]]) { box(g, x + i, y + j, w, h, '#d9b27c', 2); box(g, x + i + w / 2 - 4, y + j, 8, h, '#c4975c'); }
   }
   life(r, x, y, s, t, key) { // ชีวิตเล็กๆ ในห้อง
     const g = this.g, B = { skin: 1, hair: 8, hc: '#fffaf0', top: '#fffaf0', bot: C.plum, acc: 'apron' };
