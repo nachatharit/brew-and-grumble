@@ -2,6 +2,7 @@
 import { GEO, DAY_LEN, OPEN, CLOSE, NIGHT, SEASONS, RECIPES, DUDS, DUD_ANY, RESEARCH, PRICE_STEPS, ROOMS, FLOOR_COST, DEED, LINE, FIX, TYPES, SAY, PRAISE, REPLY_RES, STAFF_NAMES, TRAITS, HEARTS, REGS, BUFFS, EVENTS, eventOf, QUESTS, LEGENDS, BEACH_QUESTS, BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, BEACH_HAIR, BEACH_ACC } from './data.js';
 import { RIVALS, CUP_FEE, PREP_COST, JURY, HALF, HARDER } from './cup.js';
 import { DECO } from './deco.js';
+import { SOIS, HEIR_COST } from './soi.js';
 
 let R = Math.random;
 export const setRng = f => { R = f; };
@@ -31,10 +32,34 @@ export function newState(shop) {
   recount(s); return s;
 }
 
+/* ── ร้านรุ่นถัดไป ── ทุกร้านอยู่ในเซฟเดียวกัน: s = ร้านที่อยู่ตอนนี้, s.past = ร้านอื่นทั้งก้อน หยุดเวลารอไว้ */
+const GAP = [3, 3, 6]; // ร้านรุ่นถัดไป: เรื่องป่วนต้องห่างจากเรื่องล่าสุดกี่วัน [ของซอยนี้, ยังไม่เคยเจอ, เคยเจอแล้ว]
+export const canPass = s => s.soi ? !!s.clan[s.soi] : s.cup?.champ > 0;
+export const freeSois = s => Object.keys(SOIS).filter(k => ![s, ...(s.past || [])].some(q => q.soi === k));
+export const deedOf = s => DEED + 20000 * Object.keys(s.clan || {}).filter(k => k !== s.soi).length;
+// ตรา ตำนาน และเรื่องป่วนที่เคยเจอ ใช้ร่วมกันทั้งตระกูล
+function link(s, past, all = [...past, s]) {
+  const join = f => Object.assign({}, ...all.map(f));
+  return Object.assign(s, { past, clan: join(q => q.clan), legends: join(q => q.legends), was: join(q => ({ ...q.was, ...Object.fromEntries(Object.entries(q.did || {}).map(([k, [i]]) => [k, i])) })) });
+}
+// gift = ของอย่างเดียวที่ติดตัวไป: ['rec', สูตร] ['staff', พนักงาน] ['reg', ลูกค้าประจำ]
+export function heir(snap, soi, gift, shop) {
+  const { past = [], ...me } = structuredClone(snap), s = Object.assign(newState(shop), { soi, gen: past.length + 2, gift, owner: me.owner }), [k, id] = gift; me.money -= HEIR_COST;
+  if (k === 'rec') { s.known.push(id); s.menu.push(id); s.sold[id] = me.sold[id]; }
+  if (k === 'reg') s.regs[id] = me.regs[id];
+  if (k === 'staff') for (const q of [me, me.park || { staff: [] }]) { const w = q.staff.find(x => x.id === id); if (w) { q.staff = q.staff.filter(x => x !== w); s.staff.push({ ...w, id: 'w0', mood: 100, rest: false, off: false }); break; } }
+  return link(s, [...past, me]);
+}
+export function visit(snap, i) { const { past, ...me } = structuredClone(snap), [to] = past.splice(i, 1); return link(to, [...past, me]); }
+export function fall(snap) { // เจ๊ง: กลับไปร้านล่าสุดที่จากมา พนักงานที่พาไปกลับมาด้วย
+  const { past, ...lost } = structuredClone(snap), to = past.pop(), w = lost.staff.find(x => x.id === 'w0'); if (w && to.staff.length < staffCap(to)) to.staff.push({ ...w, id: 'w' + to.nextId++ });
+  return link(to, past, [lost, ...past, to]);
+}
+
 /* ── สองสาขา: ข้อมูลเฉพาะร้านสลับกับ s.park ตอนเดินทาง ที่เหลือ (เงิน สูตร ลูกค้าประจำ) ใช้ร่วมกัน ── */
 const SHOP = ['rooms', 'floors', 'fame', 'stars', 'staff', 'cands', 'menu', 'price', 'feed', 'tally', 'lastTally', 'buffs', 'replies', 'hist', 'quest', 'qready', 'seen', 'lastEvent', 'weather', 'deco', 'line'];
-export const here = (s, d) => !d.at || d.at === s.loc;
-export const questsOf = s => s.loc === 'beach' ? BEACH_QUESTS : QUESTS;
+export const here = (s, d) => (!d.at || d.at === s.loc) && (!d.soi || d.soi === s.soi);
+export const questsOf = s => s.soi ? SOIS[s.soi].quests : s.loc === 'beach' ? BEACH_QUESTS : QUESTS;
 export const floorCost = s => (s.loc === 'beach' ? BEACH_FLOOR : FLOOR_COST)[s.floors];
 export const bossGone = away => Math.max(0.3, 0.65 - away * 0.03); // ยิ่งเจ้าของไม่อยู่นาน สาขานั้นยิ่งส่งเงินน้อย
 // เงินที่อีกสาขาส่งมาต่อคืน หักค่าจ้างผู้จัดการแล้ว m = ผู้จัดการ { id, d: ดูแลมาแล้วกี่คืน }
@@ -59,11 +84,16 @@ export function fixOf(s, k) {
   return FIX[k];
 }
 export const perk = (s, id) => s.regs[id]?.ch >= 3;
+// ผลพิเศษรวม: กติกาของซอย ตราที่ตระกูลเก็บมาแล้ว และลูกค้าประจำของซอยที่เปิดใจ (score บวกกัน ที่เหลือคูณกัน)
+export function mod(s, k) {
+  const a = [SOIS[s.soi]?.mod[k], ...Object.keys(s.clan || {}).map(i => SOIS[i].clan[k]), ...Object.keys(s.regs).map(i => perk(s, i) && REGS[i].gain?.[k])].filter(Boolean).map(v => typeof v === 'function' ? v(s) : v);
+  return k === 'score' ? a.reduce((x, v) => x + v, 0) : a.reduce((x, v) => x * v, 1);
+}
 export const season = s => SEASONS[Math.floor((s.day - 1) / 14) % 3];
 export const dow = s => (s.day - 1) % 7;
 export const mastery = (s, id) => { const n = s.sold[id] || 0; return n >= 150 ? 3 : n >= 60 ? 2 : n >= 20 ? 1 : 0; };
-export const priceOf = (s, id) => Math.round(RECIPES[id].p * (1 + mastery(s, id) * 0.08) * PRICE_STEPS[s.price[id] ?? 1][0] / 5) * 5;
-export const rentOf = s => s.loc === 'beach' ? (s.saved ? 0 : 2400 + 1500 * (s.floors - 1)) : s.owned ? 0 : Math.round((1100 + 1300 * (s.floors - 1)) * (1 + Math.min(1, Math.floor((s.day - 1) / 7) * 0.07)) * (perk(s, 'hong') ? 0.75 : 1) / 10) * 10;
+export const priceOf = (s, id) => Math.round(RECIPES[id].p * mod(s, 'price') * (1 + mastery(s, id) * 0.08) * PRICE_STEPS[s.price[id] ?? 1][0] / 5) * 5;
+export const rentOf = s => s.loc === 'beach' ? (s.saved ? 0 : 2400 + 1500 * (s.floors - 1)) : s.owned ? 0 : Math.round((1100 + 1300 * (s.floors - 1)) * (1 + Math.min(1, Math.floor((s.day - 1) / 7) * 0.07)) * (perk(s, 'hong') ? 0.75 : 1) * mod(s, 'rent') / 10) * 10;
 export const rentAll = s => rentOf(s) + (s.park ? rentOf({ ...s, ...s.park }) : 0);
 export const upkeep = s => Object.values(s.rooms).reduce((a, r) => a + ROOMS[r.k].up[r.lv - 1], 0);
 export const wages = s => s.staff.reduce((a, w) => a + w.wage, 0);
@@ -108,7 +138,7 @@ export class Sim {
   startDay(resume) {
     const s = this.s, se = season(s), w = dow(s) >= 5;
     s.clock = OPEN; this.night = 0;
-    if (!resume) s.weather = R() < se.rain ? 'rain' : se.ice > 1.5 && R() < 0.35 ? 'hot' : 'sun';
+    if (!resume) s.weather = R() < (SOIS[s.soi]?.rain ?? se.rain) ? 'rain' : se.ice > 1.5 && R() < 0.35 ? 'hot' : 'sun';
     if (!s.cands.length || (!resume && s.day % 3 === 1)) this.newCands();
     this.crew = [{ id: 'me', look: s.owner, brew: 1, clean: 1, charm: 0.12, name: 'คุณ' }];
     for (const w of s.staff) {
@@ -118,14 +148,14 @@ export class Sim {
     this.crew.forEach((a, i) => Object.assign(a, { x: roomX(0) + 128 + i * 17, f: 0, path: [], st: 'idle', slot: i }));
     // ตารางลูกค้าของวัน
     const starF = clamp(0.55 + (s.stars - 3) * 0.45, 0.3, 1.35);
-    const sea = s.loc === 'beach', n = Math.round((16 + s.fame * 0.54) * starF * (s.weather === 'rain' ? (sea ? 0.55 : 0.72) : 1) * (sea ? (w ? 1.55 : 0.8 * (perk(s, 'koi') ? 1.25 : 1)) : 1) * (perk(s, 'tong') ? 1.08 : 1) * buff(s, 'flow') * (dueling(s) ? RIVALS[s.cup.k].crowd : 1) * rand(0.9, 1.1));
+    const sea = s.loc === 'beach', n = Math.round((16 + s.fame * 0.54) * starF * (s.weather === 'rain' ? Math.min(1, (sea ? 0.55 : 0.72) * mod(s, 'wet')) : 1) * mod(s, 'crowd') * (sea ? (w ? 1.55 : 0.8 * (perk(s, 'koi') ? 1.25 : 1)) : 1) * (perk(s, 'tong') ? 1.08 : 1) * buff(s, 'flow') * (dueling(s) ? RIVALS[s.cup.k].crowd : 1) * rand(0.9, 1.1));
     const types = Object.keys(TYPES).filter(k => here(s, TYPES[k])); this.sched = [];
     for (let i = 0; i < n; i++) {
-      const type = weighted(types, k => { const T = TYPES[k]; let v = T.w * (w ? T.we || 1 : T.wd || 1); for (const [rk, d] of Object.entries(ROOMS)) if (d.draws?.includes(k) && s.count[rk]) v *= 1.45; if (k === 'student' && perk(s, 'fern')) v *= 1.4; return v; });
+      const type = weighted(types, k => { const T = TYPES[k]; let v = T.w * (w ? T.we || 1 : T.wd || 1) * (SOIS[s.soi]?.types[k] ?? 1); for (const [rk, d] of Object.entries(ROOMS)) if (d.draws?.includes(k) && s.count[rk]) v *= 1.45; if (k === 'student' && perk(s, 'fern')) v *= 1.4; return v; });
       const hr = weighted(TYPES[type].h, h => h[2] * (h[1] - h[0]));
       this.sched.push({ at: rand(hr[0], hr[1]), type });
     }
-    for (const [id, g] of Object.entries(REGS)) if (here(s, g) && g.cond(s) && R() < (s.regs[id] ? 0.62 : 0.9)) this.sched.push({ at: rand(9, 17), type: g.type, reg: id });
+    for (const [id, g] of Object.entries(REGS)) if (here(s, g) && (s.gift?.[1] === id || (!s.soi || g.soi) && g.cond(s)) && R() < (s.regs[id] ? 0.62 : 0.9)) this.sched.push({ at: rand(9, 17), type: g.type, reg: id });
     if (dueling(s)) for (const at of [rand(8, 11), rand(11, 15), rand(15, 18.5)]) this.sched.push({ at, type: pick(types), jury: true });
     if (s.day === 1) for (const at of [7.02, 7.15, 7.5, 7.9]) this.sched.push({ at, type: pick(['office', 'auntie', 'student']) }); // วันแรกเปิดมาต้องมีคนเลย
     this.sched.sort((a, b) => a.at - b.at);
@@ -142,7 +172,7 @@ export class Sim {
     this.spend(cost);
     this.cs = []; this.tickets = []; this.dirty.clear(); this.taken.clear();
     s.stats.bestDay = Math.max(s.stats.bestDay || 0, s.today.inc);
-    s.fame = clamp(s.fame * (1 - (perk(s, 'jaew') ? 0.012 : 0.024)), 0, 100);
+    s.fame = clamp(s.fame * (1 - (perk(s, 'jaew') ? 0.012 : 0.024) * mod(s, 'fade')), 0, 100);
     for (const r of Object.values(s.rooms)) { const f = ROOMS[r.k].fame; if (f) this.addFame(f[r.lv - 1]); if (r.k === 'toilet' && r.lv > 1) this.addFame(0.3); }
     const load = s.today.cups / Math.max(1, this.crew.length);
     for (const w of [...s.staff]) {
@@ -172,7 +202,7 @@ export class Sim {
   }
   hireManager(id, loc) { const s = this.s; if (!s.park || s.mgrs[loc] || Object.values(s.mgrs).some(m => m.id === id) || !this.pay(MGR_FEE)) return false; s.mgrs[loc] = { id, d: 0 }; return true; }
   fireManager(loc) { delete this.s.mgrs[loc]; }
-  openBranch() { const s = this.s; if (!s.owned || s.park || this.night > 0 || !this.pay(BRANCH_COST)) return false; s.park = beachShop(s); s.signs = 0; s.beachDay = s.day; s.loans = 0; return this.travel(); }
+  openBranch() { const s = this.s; if (!s.owned || s.soi || s.park || this.night > 0 || !this.pay(BRANCH_COST)) return false; s.park = beachShop(s); s.signs = 0; s.beachDay = s.day; s.loans = 0; return this.travel(); }
   travel() { // ปิดร้านเร็ว เดินทางตอนกลางคืน ถึงอีกสาขาเช้าวันถัดไป
     const s = this.s; if (!s.park || this.night > 0) return false;
     this.endDay(); if (s.over) return true;
@@ -181,7 +211,7 @@ export class Sim {
     for (const w of [...old.staff, ...s.staff]) { w.rest = false; w.mood = Math.max(w.mood, 75); }
     s.loc = p.loc; s.park = old; recount(s); this.crew = []; s.stats.trips = (s.stats.trips || 0) + 1; this.night = NIGHT; this.emit('travel', { first: s.stats.trips === 1 }); return true;
   }
-  addFame(v) { const s = this.s; s.fame = clamp(s.fame + (v > 0 && perk(s, 'minnie') ? v * 1.25 : v), 0, 100); }
+  addFame(v) { const s = this.s; s.fame = clamp(s.fame + (v > 0 ? v * (perk(s, 'minnie') ? 1.25 : 1) * mod(s, 'fame') : v), 0, 100); }
 
   /* ── เดิน ── */
   go(a, x, f) {
@@ -234,7 +264,7 @@ export class Sim {
     if (g && s.menu.includes(g.fav)) return g.fav;
     const L = k => RECIPES[k].tags.filter(t => T.likes.includes(t)).length;
     c.missing = !s.menu.some(k => L(k));
-    return weighted(s.menu, k => { const d = RECIPES[k]; return (0.5 + L(k) * 1.6 - (hates(s, T, d.tags) ? 0.45 : 0)) * (d.tags.includes('ice') ? se.ice * (s.weather === 'hot' ? 1.4 : 1) : 1) * (d.tags.includes('hot') ? se.hot * (s.weather === 'rain' ? 1.5 : 1) : 1) / (1 + (PRICE_STEPS[s.price[k] ?? 1][0] - 1) * T.cheap); });
+    return weighted(s.menu, k => { const d = RECIPES[k]; return (0.5 + L(k) * 1.6 - (hates(s, T, d.tags) ? 0.45 : 0)) * (d.tags.includes('ice') ? se.ice * (s.weather === 'hot' ? 1.4 : 1) : 1) * (d.tags.includes('hot') ? se.hot * (s.weather === 'rain' ? 1.5 : 1) : 1) / (1 + (PRICE_STEPS[s.price[k] ?? 1][0] - 1) * T.cheap * mod(s, 'cheap')); });
   }
   seatList() { const out = []; for (const [key, r] of Object.entries(this.s.rooms)) { const d = ROOMS[r.k]; if (!d.seats) continue; for (let i = 0; i < d.seats[r.lv - 1]; i++) out.push({ id: `${key}:${i}`, key, r, d, x: roomX(+key.split(',')[1]) + d.pos[i], f: +key.split(',')[0] }); } return out; }
   findSeat(c) {
@@ -244,7 +274,7 @@ export class Sim {
     return free.map(q => { const v = vibe(this.s, q.key); return { q, sc: q.d.comfort[q.r.lv - 1] + (T.room === q.r.k ? 0.7 : 0) + (q.d.view || 0) * q.f + v.smell * 0.2 - v.smoke * 0.3 - v.noise * T.quiet * 0.35 - (q.r.k === 'garden' && hot ? 0.4 : 0) - q.f * 0.05 + R() * 0.3 }; }).sort((a, b) => b.sc - a.sc)[0].q;
   }
   tickCustomers(dt) {
-    const s = this.s, patB = (perk(s, 'chart') ? 0.8 : 1) * this.crew.reduce((a, w) => a * (w.pat || 1), 1);
+    const s = this.s, patB = (perk(s, 'chart') ? 0.8 : 1) * mod(s, 'pat') * this.crew.reduce((a, w) => a * (w.pat || 1), 1);
     let changed = false;
     for (const c of this.cs) {
       const there = this.move(c, dt, c.st === 'out' && c.angry ? c.sp * 1.25 : c.sp), T = TYPES[c.type];
@@ -253,7 +283,7 @@ export class Sim {
         c.waited += dt * patB * (c.smiled ? 0.6 : 1);
         if (c.st === 'queue' && there && c.qi === 0) { c.ot = (c.ot || 0) + dt; if (c.ot > LINE.scan.v[s.line.scan]) { this.order(c); changed = true; } }
         if (c.waited > T.pat * 1.15 && !(c.ticket?.by && c.ticket.prog > 0.4)) { c.angry = true; if (c.ticket) { this.tickets = this.tickets.filter(t => t !== c.ticket); const w = this.crew.find(a => a.job === c.ticket); if (w) { w.st = 'idle'; w.job = null; } } this.finish(c, 'wait'); changed = true; }
-      } else if (c.st === 'toseat' && there) { c.st = 'sit'; c.t = T.stay * (c.seat.d.stay || 1) * rand(0.75, 1.25); c.full = c.t; } else if (c.st === 'sit') {
+      } else if (c.st === 'toseat' && there) { c.st = 'sit'; c.t = T.stay * (c.seat.d.stay || 1) * (s.weather === 'rain' ? mod(s, 'stay') : 1) * rand(0.75, 1.25); c.full = c.t; } else if (c.st === 'sit') {
         c.t -= dt;
         if (c.t <= 0) {
           this.taken.delete(c.seat.id); if (R() < (perk(s, 'nid') ? 0.28 : 0.55)) this.dirty.set(c.seat.id, { x: c.seat.x, f: c.seat.f, drink: c.drink });
@@ -283,7 +313,7 @@ export class Sim {
     const s = this.s, c = t.c; this.tickets = this.tickets.filter(x => x !== t); c.ticket = null; c.cup = true; c.by = w;
     c.wrong = R() < (w.wrong || 0);
     const roast = Object.values(s.rooms).filter(r => r.k === 'roast').reduce((a, r) => Math.max(a, r.lv), 0);
-    this.spend(Math.round(RECIPES[c.drink].p * 0.3 * (1 - (roast ? 0.1 + roast * 0.1 : 0)) * (perk(s, 'rival') ? 0.88 : 1) * buff(s, 'cost')));
+    this.spend(Math.round(RECIPES[c.drink].p * 0.3 * (1 - (roast ? 0.1 + roast * 0.1 : 0)) * (perk(s, 'rival') ? 0.88 : 1) * mod(s, 'cost') * buff(s, 'cost')));
     let inc = c.price; const bk = Object.values(s.rooms).filter(r => r.k === 'bakery').reduce((a, r) => Math.max(a, r.lv), 0);
     if (bk && R() < 0.14 + bk * 0.14) { inc += 45; this.spend(15); c.cake = true; }
     if (s.loc === 'beach') { // ของขายเสริมริมหาด
@@ -306,7 +336,7 @@ export class Sim {
     if (c.missing) add('missing', -0.5);
     if (c.wrong) add('wrong', -0.9);
     const w = c.waited / T.pat; add(w < 0.35 ? 'fast' : 'wait', w < 0.35 ? 0.4 : w < 0.6 ? -0.05 : -(w - 0.6) * 2.4);
-    const pm = PRICE_STEPS[s.price[c.drink] ?? 1][0] - 1; add(pm > 0 ? 'price' : 'cheap', -pm * T.cheap * 1.7);
+    const pm = PRICE_STEPS[s.price[c.drink] ?? 1][0] - 1; add(pm > 0 ? 'price' : 'cheap', -pm * T.cheap * 1.7 * mod(s, 'cheap'));
     add('staff', (c.by?.charm || 0) + (c.smiled ? 0.25 : 0));
     if (c.seat) {
       const r = c.seat.r, v = vibe(s, c.seat.key);
@@ -319,7 +349,7 @@ export class Sim {
     }
     if (c.noSeat) add('seat', -0.75);
     if (c.noWc) add('toilet', -0.65);
-    const score = clamp(3.15 + P.reduce((a, p) => a + p[1], 0) + buff(s, 'score', 0) + rand(-0.2, 0.2), 1, 5);
+    const score = clamp(3.15 + P.reduce((a, p) => a + p[1], 0) + buff(s, 'score', 0) + mod(s, 'score') + rand(-0.2, 0.2), 1, 5);
     return { score, parts: P.sort((a, b) => a[1] - b[1]) };
   }
   count(k) { this.s.tally[k] = (this.s.tally[k] || 0) + 1; }
@@ -366,7 +396,7 @@ export class Sim {
   /* ── ทีมงาน ── */
   tickCrew(dt) {
     const s = this.s, cap = s.rooms['0,0'].lv, base = roomX(0) + 122;
-    const sp = 1.5 * (perk(s, 'wit') ? 1.1 : 1) * (beaten(s, 'quick') ? 1.08 : 1) * buff(s, 'brew');
+    const sp = 1.5 * (perk(s, 'wit') ? 1.1 : 1) * (beaten(s, 'quick') ? 1.08 : 1) * mod(s, 'brew') * buff(s, 'brew');
     let brewing = this.crew.filter(a => a.st === 'brew').length;
     for (const a of this.crew) {
       const there = this.move(a, dt, 105);
@@ -399,7 +429,7 @@ export class Sim {
     const s = this.s; if (id && !s.own.includes(id)) { if (!this.pay(DECO[id].cost)) return false; s.own.push(id); }
     s.deco = { ...s.deco, [slot]: id }; if (!id) delete s.deco[slot]; return true;
   }
-  buyDeed() { const s = this.s; if (s.owned || !this.pay(DEED)) return false; s.owned = true; this.emit('win'); return true; }
+  buyDeed() { const s = this.s; if (s.owned || !this.pay(deedOf(s))) return false; s.owned = true; if (s.soi) s.clan[s.soi] = s.day; this.emit('win'); return true; }
   mix(b, a) {
     const s = this.s, key = `${b}+${a}`; if (s.tried[key] || !this.pay(researchCost(s))) return null; s.tried[key] = 1;
     const id = Object.keys(RECIPES).find(k => RECIPES[k].mix === key);
@@ -419,9 +449,11 @@ export class Sim {
   }
   // s.ev = เรื่องที่รอคำตอบอยู่ (ปิดเกมแล้วเปิดใหม่ต้องยังอยู่) | s.did = { เรื่อง: [เลือกข้อไหน, วันที่] } | s.due = { เรื่องที่จะตามมา: [ถึงวันที่, เลือกข้อไหน, วันที่เลือก] }
   fireEvent() {
-    const s = this.s, ok = e => here(s, e) && (!e.cond || e.cond(s)), fresh = () => EVENTS.filter(e => !e.of && ok(e) && !s.seen.includes(e.id)); let e = eventOf(s.ev);
+    const s = this.s, ok = e => here(s, e) && (!e.cond || e.cond(s)), rank = e => s.was?.[e.id] !== undefined || (s.soi && s.did[e.id]) ? 2 : e.soi ? 0 : 1; // เรื่องของซอยนี้ก่อน แล้วเรื่องที่ไม่เคยเจอที่ร้านไหนเลย แล้วค่อยเรื่องซ้ำ
+    const fresh = () => { const a = EVENTS.filter(e => !e.of && ok(e) && !s.seen.includes(e.id)), top = Math.min(...a.map(rank)); return a.filter(e => rank(e) === top); }; let e = eventOf(s.ev);
     if (!e) {
       let pool = EVENTS.filter(e => s.due[e.id]?.[0] <= s.day && ok(e)); if (!pool.length) pool = fresh(); if (!pool.length) { s.seen = s.seen.slice(-6); pool = fresh(); }
+      if (s.soi && !pool[0].of && s.day - s.lastEvent < GAP[rank(pool[0])]) return; // ร้านรุ่นถัดไป: เกลี่ยเรื่องใหม่ให้อยู่ได้นาน เรื่องที่เคยเจอแล้วมาห่างกว่า
       e = pick(pool); if (!e.of) s.seen.push(e.id); s.lastEvent = s.day; s.ev = e.id;
     }
     this.emit('event', { e });
@@ -436,12 +468,13 @@ export class Sim {
     if (d.buff) { s.buffs = s.buffs.filter(b => b.k !== d.buff[0]); s.buffs.push({ k: d.buff[0], d: d.buff[1] }); fx.push([BUFFS[d.buff[0]][0], `${d.buff[1]} วัน`]); }
     s.stats.events = (s.stats.events || 0) + 1; if (e.of) s.stats.echo = (s.stats.echo || 0) + 1;
     s.did[e.id] = [i, s.day]; delete s.due[e.id]; delete s.ev;
-    const next = EVENTS.filter(q => q.of === e.id && !s.did[q.id] && !s.due[q.id] && (!q.on || q.on.split(' ').includes(win ? `${i}` : `${i}x`))); for (const q of next) s.due[q.id] = [s.day + q.wait, i, s.day];
+    const next = EVENTS.filter(q => q.of === e.id && !s.did[q.id] && !s.due[q.id] && s.was?.[q.id] === undefined && (!q.on || q.on.split(' ').includes(win ? `${i}` : `${i}x`))); for (const q of next) s.due[q.id] = [s.day + q.wait, i, s.day];
     return { r: o.r, fx, more: next.length };
   }
   checkGoals() {
     const s = this.s, q = questsOf(s)[s.quest];
     if (s.saved && !s.cup && s.legends.saved < s.day && !(this.night > 0)) { s.cup = { k: 0, season: 1, champ: 0, lost: 0, run: 0, prac: {}, on: null }; this.emit('invite'); }
+    if (canPass(s) && !s.soi && !s.flags.pass && !(this.night > 0)) { s.flags.pass = 1; this.emit('pass'); }
     if (q && !s.qready && q.v(s) >= q.n) { s.qready = true; this.emit('quest'); }
     for (const [id, n, , f] of LEGENDS) if (!s.legends[id] && f(s)) { s.legends[id] = s.day; this.emit('legend', { n }); }
   }

@@ -2,6 +2,7 @@
 import * as B from './beach.js';
 import { DECO, SLOTS } from './deco.js';
 import { ECHOES } from './echoes.js';
+import * as N from './soi.js';
 
 export const GEO = { STAIR: 96, RW: 216, WALL: 8, RH: 150, SLAB: 12, COLS: 4, MAXF: 4, WALK: -0.24, DOOR: 34 };
 export const DAY_LEN = 80, OPEN = 7, CLOSE = 21, NIGHT = 3.2;
@@ -220,7 +221,7 @@ export const EVENTS = [
   { id: 'number', who: { ...P, hair: 11, hc: '#7a6a6a', top: '#e9743a' }, n: 'ป้าโต๊ะหก', t: 'เลขในฟองนม', d: 'ป้าโต๊ะหกจ้องฟองนมแล้วลุกขึ้นยืน “เห็นไหม! สองตัวตรง!” ทั้งร้านวางแก้วแล้วเดินมาดู',
     c: [{ t: 'ถ่ายรูปลงเพจ', do: { f: 6, buff: ['flow', 2] }, r: 'คนต่อคิวขอดูฟองนม ไม่มีใครดื่ม แต่ทุกคนซื้อ' }, { t: 'คนให้ฟองหายไป', do: { f: -2, buff: ['happy', 1] }, r: 'ป้าเงียบไปครู่หนึ่ง แล้วบอกว่า “เออ ก็ดี จะได้นอนหลับ”' }, { t: 'ขายฟองนมเสริมดวง +20 บ.', do: { m: 640, s: -0.04 }, r: 'กำไรดี แต่มีคนกลับมาทวงถามผลลัพธ์' }] },
   { id: 'inspect', who: { ...P, hair: 5, top: '#cfd6dc', acc: 'glasses' }, n: 'เจ้าหน้าที่เขต', t: 'มาตรวจร้าน', d: 'เจ้าหน้าที่ถือแฟ้มหนาเดินเข้ามา มองเพดาน มองพื้น แล้วมองคุณ นานกว่าที่มองเพดาน',
-    c: [{ t: 'พาเดินดูทุกซอกอย่างภูมิใจ', p: s => (s.count.toilet ? 0.85 : 0.3), do: { f: 5, s: 0.06 }, alt: { do: { m: -700, f: -1 }, r: 'ถามหาห้องน้ำแล้วเงียบไปนาน จดลงแฟ้มสองหน้า มีค่าปรับ' }, r: 'ได้ป้ายสะอาดมาติดหน้าร้าน ป้าแจ๋วมาถ่ายรูปคู่' }, { t: 'ปิดร้านครึ่งวันทำความสะอาด', do: { m: -300, s: 0.05, mood: -5 }, r: 'สะอาดจนพนักงานเพิ่งรู้ว่าพื้นสีอะไร' }] },
+    c: [{ t: 'พาเดินดูทุกซอกอย่างภูมิใจ', p: s => (s.count.toilet ? 0.85 : 0.3), do: { f: 5, s: 0.06 }, alt: { do: { m: -700, f: -1 }, r: 'ถามหาห้องน้ำแล้วเงียบไปนาน จดลงแฟ้มสองหน้า มีค่าปรับ' }, r: 'ได้ป้ายสะอาดมาติดหน้าร้าน ป้าโต๊ะหกมาถ่ายรูปคู่' }, { t: 'ปิดร้านครึ่งวันทำความสะอาด', do: { m: -300, s: 0.05, mood: -5 }, r: 'สะอาดจนพนักงานเพิ่งรู้ว่าพื้นสีอะไร' }] },
   { id: 'mlm', who: { ...P, hair: 5, hc: '#3b2338', top: '#5a62b5', acc: 'tie' }, n: 'คุณธนโชติ', t: 'ประชุมเปลี่ยนชีวิต', d: 'โต๊ะใหญ่ถูกจองโดยกลุ่มคนใส่สูทในอากาศ 38 องศา มีไวต์บอร์ดเขียนคำว่า “อิสรภาพ” แล้วลูกศรชี้ขึ้น',
     c: [{ t: 'คิดค่าห้องประชุม', do: { m: 800 }, r: 'เขาจ่ายทันที แล้วชวนคุณมาเป็นทีม คุณบอกว่ามีทีมแล้ว เป็นแมว' }, { t: 'เปิดเครื่องปั่นยาวๆ', do: { s: 0.03, buff: ['happy', 1] }, r: 'ทุกครั้งที่พูดคำว่า “รายได้” เครื่องปั่นจะทำงาน ลูกค้าคนอื่นปรบมือ' }, { t: 'ไปนั่งฟังด้วย', do: { m: -500, mood: 5 }, r: 'คุณซื้ออาหารเสริมมาหนึ่งกล่อง ทีมงานหัวเราะไปสามวัน' }] },
   { id: 'chain', cond: s => s.day > 9, who: { ...P, hair: 1, hc: '#5b2a2a', top: '#4f9a6e', acc: 'none' }, n: 'ข่าวจากปากซอย', t: 'แฟรนไชส์เปิดแก้วละ 25', d: 'ร้านแฟรนไชส์มาเปิดปากซอย มีโปรหนึ่งแถมหนึ่ง มีแอป มีแต้ม และมีมาสคอตเต้นอยู่หน้าร้าน',
@@ -310,11 +311,15 @@ EVENTS.push(...B.EVENTS.map(e => ({ ...e, at: 'beach' }))); LEGENDS.push(...B.LE
   ['own', 'ช่างแต่งร้านเรียกพี่', 'ซื้อของแต่งร้านครบทุกชิ้น', s => s.own.length === Object.keys(DECO).length],
   ['echo', 'ซอยนี้ความจำดี', 'มีเรื่องเก่ากลับมาหา 5 เรื่อง', s => s.stats.echo >= 5],
   ['echo15', 'ไม่มีอะไรจบในวันเดียว', 'มีเรื่องเก่ากลับมาหา 15 เรื่อง', s => s.stats.echo >= 15]);
+for (const [k, v] of Object.entries(N.REGS)) REGS[k] = { ...v, at: 'soi' };
+EVENTS.push(...N.EVENTS.filter(e => !e.of).map(e => ({ ...e, at: 'soi' }))); LEGENDS.push(...N.LEGENDS);
 export const eventOf = id => EVENTS.find(e => e.id === id);
-for (const e of ECHOES) { const p = eventOf(e.of); EVENTS.push({ who: p?.who, n: p?.n, ...e, at: e.any ? undefined : p?.at }); }
+for (const e of [...ECHOES, ...N.EVENTS.filter(e => e.of)]) { const p = eventOf(e.of); EVENTS.push({ ...e, who: e.who || p?.who, n: e.n || p?.n, at: e.any ? undefined : p?.at }); }
 const told = (day, id, i) => { const e = eventOf(id); return { day, t: e.t.replace(/[“”]/g, ''), c: e.c[i].t.replace(/[“”]/g, '') }; };
 export const memoOf = (s, id) => s.due[id] && told(s.due[id][2], eventOf(id).of, s.due[id][1]); // เรื่องนี้ต่อจากอะไร
 export const recall = s => { const a = Object.entries(s.did).filter(([id]) => typeof eventOf(id).d === 'string'); if (a.length) { const [id, [i, day]] = a[s.day * 7 % a.length]; return told(day, id, i); } }; // เรื่องเก่าหนึ่งเรื่อง วันเดียวกันได้เรื่องเดิม
 export const BEACH_QUESTS = B.QUESTS, BEACH_ADDS = Object.keys(B.ADDS);
 export const PLACE = { soi: 'สาขาซอยขมชื่น', beach: 'สาขาหาดหวานน้อย' };
+export const { SOIS, HEIR_COST } = N, placeOf = (s, l = s.loc || 'soi') => s.soi ? SOIS[s.soi].n : PLACE[l]; // ชื่อที่ตั้งร้าน
+export const agoOf = (s, id) => !s.did[id] && s.was?.[id] !== undefined && eventOf(id).c[s.was[id]].t.replace(/[“”]/g, ''); // เรื่องนี้ร้านอื่นของเราเคยเลือกอะไร
 export { BRANCH_COST, SIGN_GOAL, MGR_FEE, MANAGERS, BEACH_FLOOR, SAIT, HAIR as BEACH_HAIR, ACC as BEACH_ACC } from './beach.js';

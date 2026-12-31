@@ -13,7 +13,7 @@ for (const e of EVENTS) assert(e.c.some(c => !c.cond && !(c.do.m < 0)), `${e.id}
 
 // เลือกแล้วกลับมาหลังครบวัน บอกถูกว่าเคยเลือกอะไร และมาครั้งเดียว
 for (const e of ECHO) for (const k of e.on?.split(' ') || ['0']) {
-  const sim = rich(), s = sim.s, i = +k[0], p = eventOf(e.of), c = p.c[i]; s.day = 20; s.loc = e.at || 'soi'; s.staff.push(...s.cands.splice(0, 2)); s.count.toilet = 1;
+  const sim = rich(), s = sim.s, i = +k[0], p = eventOf(e.of), c = p.c[i]; s.day = 20; s.loc = e.at || 'soi'; s.soi = e.soi; s.staff.push(...s.cands.splice(0, 2)); s.count.toilet = 1;
   let more; for (let n = 0; n < 400 && !s.due[e.id]; n++) { s.did = {}; s.due = {}; more = sim.choose(p, i).more; } // ลองจนได้ผลแบบที่ต้องการ
   assert(s.due[e.id] && more, `${e.id} ไม่ถูกจดหลังเลือก ${k}`); assert.equal(memoOf(s, e.id).c, c.t.replace(/[“”]/g, '')); assert.equal(memoOf(s, e.id).day, 20);
   s.due = { [e.id]: s.due[e.id] }; s.day = 20 + e.wait - 1; assert.notEqual(fire(sim).id, e.id, `${e.id} มาก่อนเวลา`); delete s.ev;

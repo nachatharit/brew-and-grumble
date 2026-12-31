@@ -1,7 +1,7 @@
-import { SHOP_NAMES, RECIPES, TYPES, REGS, PLACE, SAY } from './data.js';
+import { SHOP_NAMES, RECIPES, TYPES, REGS, SOIS, placeOf, SAY } from './data.js';
 import { JURY_SAY } from './cup.js';
 import { DECO } from './deco.js';
-import { Sim, newState, pick } from './sim.js';
+import { Sim, newState, fall, pick } from './sim.js';
 import { View } from './view.js';
 import { UI, hm } from './ui.js';
 import { clearCache } from './art.js';
@@ -19,8 +19,8 @@ function demoState() { // ร้านตัวอย่างที่วิ่
 const app = {
   playing: false, paused: false, speed: 1,
   start(state, fresh) {
-    this.sim = new Sim(state); this.sim.out.length = 0; this.ui.q.length = 0; this.playing = true; this.paused = false; this.speed = 1;
-    $('#title').hidden = true; $('#hud').hidden = $('#nav').hidden = false; this.view.bottom = 88; this.view.fx = []; this.view.floors = state.floors; this.view.home(); this.ui.controls(); this.ui.seenPost = state.feed[0]?.id || 0; this.save(); if (fresh) this.ui.queue('how');
+    this.home = null; this.view.cars = []; this.view.says.clear(); this.sim = new Sim(state); this.sim.out.length = 0; this.ui.q.length = 0; this.playing = true; this.paused = false; this.speed = 1;
+    $('#title').hidden = true; $('#hud').hidden = $('#nav').hidden = false; this.view.bottom = 88; this.view.fx = []; this.view.floors = state.floors; this.view.home(); this.ui.controls(); this.ui.seenPost = state.feed[0]?.id || 0; this.save(); if (fresh) this.ui.queue(state.soi ? 'settle' : 'how');
   },
   save() { if (!this.playing || this.sim.s.over) return false; try { localStorage.setItem(KEY, JSON.stringify(this.sim.snapshot())); return true; } catch { return false; } },
   reset() { localStorage.removeItem(KEY); this.playing = false; location.reload(); },
@@ -37,14 +37,16 @@ const app = {
         case 'story': ui.queue('story', e); break;
         case 'week': ui.queue('week', e); break;
         case 'win': ui.queue('win'); sfx('good'); break;
-        case 'over': localStorage.removeItem(KEY); ui.queue('over'); break;
+        case 'over': // มีร้านอื่นในตระกูล: เซฟร้านนั้นแทนทันที เผื่อปิดหน้าเว็บตรงนี้
+          if (this.sim.s.past?.length) { this.home = fall(this.sim.snapshot()); try { localStorage.setItem(KEY, JSON.stringify(this.home)); } catch { /* เก็บไม่ได้ก็ยังกลับร้านเดิมได้ */ } } else localStorage.removeItem(KEY);
+          ui.queue('over'); break;
         case 'quest': sfx('bell'); break;
         case 'dayEnd': ui.toast(`ปิดร้าน ขายได้ ${e.cups} แก้ว รับ ${e.inc.toLocaleString('th-TH')} บ.${e.branch ? ` · ${e.branch > 0 ? 'อีกสาขาส่งมา' : 'จ่ายให้อีกสาขา'} ${Math.abs(e.branch).toLocaleString('th-TH')} บ.` : ''}${e.signs ? ` · ได้ลายเซ็นที่หาด ${e.signs} ชื่อ` : ''}${e.lost ? ` · เดินหนี ${e.lost} คน${e.line ? ` (คิวล้น ${e.line})` : ''}` : ''}`); break;
         case 'sign': view.pop(e.x, e.f, 'sign'); break;
-        case 'travel': { const s = this.sim.s; view.fx = []; view.cars = []; view.says.clear(); view.floors = s.floors; view.home(); ui.seenPost = s.feed[0]?.id || 0; sfx('good'); ui.toast(`เดินทางถึง${PLACE[s.loc]}แล้ว`, 'good'); if (e.first) ui.queue('arrive'); this.save(); break; }
+        case 'travel': { const s = this.sim.s; view.fx = []; view.cars = []; view.says.clear(); view.floors = s.floors; view.home(); ui.seenPost = s.feed[0]?.id || 0; sfx('good'); ui.toast(`เดินทางถึง${placeOf(s)}แล้ว`, 'good'); if (e.first) ui.queue('arrive'); this.save(); break; }
         case 'balk': if (!view.says.size && Math.random() < .3) view.say(e.id, pick(SAY.line)); break;
         case 'saved': ui.queue('saved'); sfx('good'); break;
-        case 'invite': ui.queue('invite'); break;
+        case 'invite': case 'pass': ui.queue(e.type); break;
         case 'duel': ui.queue('duel', e); sfx(e.win ? 'good' : 'bad'); break;
         case 'jury': view.pop(e.x, e.f, e.v > 0 ? `กรรมการ +${e.v}` : e.v < 0 ? `กรรมการ −${-e.v}` : 'กรรมการส่ายหน้า'); break;
         case 'day': this.save(); break;
@@ -64,11 +66,11 @@ app.sim = new Sim(demoState()); app.view = new View($('#world'), (x, y) => app.t
 document.fonts?.ready.then(clearCache); document.fonts?.load('700 20px Kodchasan', 'กา').then(clearCache).catch(() => {});
 
 const saved = load(KEY); $('#shop').value = pick(SHOP_NAMES);
-if (saved?.v === 1) { const c = $('#cont'); c.hidden = false; c.textContent = `เล่นต่อ: ${saved.shop}\n${saved.loc === 'beach' ? 'สาขาหาด ' : ''}วันที่ ${saved.day}${saved.run && !saved.run.night ? ` เวลา ${hm(saved.clock)} น.` : ''}`; c.className = 'big'; $('#go').className = 'ghost'; $('#go').textContent = 'เปิดร้านใหม่'; $('#start').insertBefore(c, $('#start').firstChild); c.onclick = () => { wake(); sfx('bell'); app.start(saved); }; }
+if (saved?.v === 1) { const c = $('#cont'); c.hidden = false; c.textContent = `เล่นต่อ: ${saved.shop}\n${saved.soi ? `${SOIS[saved.soi]?.n} ` : saved.loc === 'beach' ? 'สาขาหาด ' : ''}วันที่ ${saved.day}${saved.run && !saved.run.night ? ` เวลา ${hm(saved.clock)} น.` : ''}`; c.className = 'big'; $('#go').className = 'ghost'; $('#go').textContent = 'เปิดร้านใหม่'; $('#start').insertBefore(c, $('#start').firstChild); c.onclick = () => { wake(); sfx('bell'); app.start(saved); }; }
 $('#code').onclick = () => { wake(); sfx('tap'); app.ui.open('load'); };
 $('#dice').onclick = () => { const i = $('#shop'); let n; do n = pick(SHOP_NAMES); while (n === i.value); i.value = n; };
 let sureNew = false;
-$('#start').onsubmit = e => { e.preventDefault(); if (saved && !sureNew) { sureNew = true; $('#go').textContent = 'แตะอีกครั้ง ร้านเดิมจะหายไป'; return; } wake(); sfx('bell'); document.activeElement?.blur(); app.start(newState($('#shop').value.trim() || 'ชงไปบ่นไป'), true); };
+$('#start').onsubmit = e => { e.preventDefault(); if (saved && !sureNew) { sureNew = true; $('#go').textContent = saved.past?.length ? `แตะอีกครั้ง ร้านเดิมจะหายไปทั้ง ${saved.past.length + 1} ร้าน` : 'แตะอีกครั้ง ร้านเดิมจะหายไป'; return; } wake(); sfx('bell'); document.activeElement?.blur(); app.start(newState($('#shop').value.trim() || 'ชงไปบ่นไป'), true); };
 const toggle = () => { app.paused = !app.paused; app.ui.controls(); sfx('tap'); };
 $('#pause').onclick = toggle; $('#speed').onclick = () => { app.speed = { 1: 2, 2: 4, 4: 1 }[app.speed]; app.paused = false; app.ui.controls(); sfx('tap'); }; $('#fit').onclick = () => { app.view.fit(); sfx('tap'); };
 addEventListener('keydown', e => { if (e.code === 'Space' && app.playing && !app.ui.busy && !['BUTTON', 'INPUT'].includes(e.target.tagName)) { e.preventDefault(); toggle(); } });

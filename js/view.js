@@ -1,10 +1,11 @@
 // กล้อง + วาดโลกทุกเฟรม
-import { GEO, REGS, TYPES, ROOMS, SIGN_GOAL, LINE } from './data.js';
+import { GEO, REGS, TYPES, ROOMS, SIGN_GOAL, LINE, SOIS } from './data.js';
 import { roomX, rentAll, dueling, duelScore } from './sim.js';
 import { RIVALS } from './cup.js';
 import { PAINT, sparkle, shopSign, awning, lights, beams, roofTop } from './deco-art.js';
 import { C, SH, box, pb, circ, poly, line, path, text, cup, giantCup, giantBottle, trophy, person, cat, plant, roomLayer, hall, shade, SEAT_FACE, TABLE_H } from './art.js';
 import { bench, order } from './line-art.js';
+import { ground, corner } from './soi-art.js';
 import { mix, bay, sand, shoreFront, shoreLife, thatch, signFx } from './shore.js';
 
 const FH = GEO.RH + GEO.SLAB, BW = roomX(GEO.COLS), yOf = f => -f * FH;
@@ -78,7 +79,7 @@ export class View {
   street(s, dark, t) {
     const g = this.g; if (s.loc === 'beach') return sand(g, this.calm ? 0 : t);
     box(g, -900, 60, 3200, 90, '#5c4a63'); box(g, -900, 150, 3200, 700, C.plum); box(g, -900, 8, 3200, 54, '#e9d6b4'); for (let i = -20; i < 50; i++) { box(g, i * 46, 12, 1.6, 48, 'rgba(59,35,56,.13)'); } box(g, -900, 34, 3200, 1.4, 'rgba(59,35,56,.1)');
-    for (let i = -20; i < 60; i++) box(g, i * 38, 58, 38, 8, i % 2 ? C.milk : C.red); box(g, -900, 66, 3200, 3, 'rgba(59,35,56,.35)'); for (let i = -14; i < 40; i++) box(g, i * 78, 106, 40, 4, C.gold, 1); circ(g, 420, 90, 14, '#493a52', 4); circ(g, 420, 89.4, 11, '#6a5872', 3);
+    for (let i = -20; i < 60; i++) box(g, i * 38, 58, 38, 8, i % 2 ? C.milk : C.red); box(g, -900, 66, 3200, 3, 'rgba(59,35,56,.35)'); for (let i = -14; i < 40; i++) box(g, i * 78, 106, 40, 4, C.gold, 1); circ(g, 420, 90, 14, '#493a52', 4); circ(g, 420, 89.4, 11, '#6a5872', 3); if (s.soi) ground(g, s.soi, this.calm ? 0 : t);
     // เสาไฟกับสายไฟพันกัน เอกลักษณ์ซอยไทย (อยู่หลังตึก)
     const pole = x => { box(g, x - 5, -330, 10, 342, '#b9aeb4'); box(g, x + 1, -330, 4, 342, '#a2959e'); for (const y of [-318, -292, -262]) box(g, x - 30, y, 60, 6, '#8a7a86', 1); for (const i of [-24, -8, 8, 24]) box(g, x + i - 2, -326, 4, 9, C.tea2, 1); }; pole(-62); pole(1090);
     for (let i = 0; i < 9; i++) { const y = [-318, -314, -290, -286, -262, -258, -254, -250, -246][i], sag = 26 + i * 7; path(g, `M-62 ${y} Q514 ${y + sag * 2} 1090 ${y}`, i % 4 === 3 ? '#6d4660' : '#4a3450', i > 3 ? 2 : 1.3); path(g, `M-62 ${y} Q-330 ${y + sag} -640 ${y}`, '#4a3450', i > 3 ? 2 : 1.3); }
@@ -137,17 +138,20 @@ export class View {
   }
   front(s, t, dt, dark) {
     const g = this.g; if (dueling(s)) this.rival(s, t); if (s.loc === 'beach') return shoreFront(this, s, t, dt, dark);
-    line(g, [-36, 56, -36, -58], C.plum, 4); pb(g, -84, -74, 76, 26, C.pea, 3); g.strokeStyle = C.milk; g.lineWidth = 1.4; g.strokeRect(-81, -71, 70, 20); text(g, 'ซอยขมชื่น', -46, -60.5, 12, C.milk);
+    line(g, [-36, 56, -36, -58], C.plum, 4); pb(g, -84, -74, 76, 26, s.soi ? SOIS[s.soi].col : C.pea, 3); g.strokeStyle = C.milk; g.lineWidth = 1.4; g.strokeRect(-81, -71, 70, 20); text(g, s.soi ? SOIS[s.soi].n : 'ซอยขมชื่น', -46, -60.5, 12, C.milk, { max: 66 });
     pb(g, 108, 20, 30, 34, C.plum2, 2); poly(g, [106, 54, 111, 22, 135, 22, 140, 54], C.wood2); box(g, 112, 25, 22, 25, '#35493f', 1); text(g, 'เข้ามา', 123, 32, 6.5, C.gold); text(g, 'บ่นได้', 123, 42, 6.5, C.milk);
     plant(g, -2, 54, 1.25, 1); plant(g, 84, 52, 1.05, 2);
     const mx = s.line.bench ? 436 : 214; circ(g, mx, 55, 28, SH, 4); circ(g, mx - 18, 47, 9, C.plum); circ(g, mx + 19, 47, 9, C.plum); circ(g, mx - 18, 47, 4, C.steel); circ(g, mx + 19, 47, 4, C.steel); path(g, `M${mx - 25} 38 Q${mx - 21} 27 ${mx - 6} 30 L${mx + 2} 42 L${mx + 8} 42 L${mx + 12} 22 L${mx + 18} 24 L${mx + 21} 40 L${mx + 13} 47 L${mx - 14} 47Z`, C.pandan); box(g, mx - 23, 24, 21, 6, C.wood2, 3); line(g, [mx + 12, 22, mx + 7, 15], C.plum, 2.6); circ(g, mx + 19, 28, 3.6, '#fff0b8'); box(g, mx - 32, 8, 20, 18, C.pandan2, 2); text(g, 'ส่ง', mx - 22, 17.5, 9, C.milk);
     const D = s.line.bench > 1 ? 356 : 322, br = Math.sin(t * 1.6) * .6; circ(g, D, 56, 21, SH, 3); circ(g, D, 48 - br / 2, 17, '#c98a4a', 8 + br); circ(g, D - 16, 47, 8, '#c98a4a', 7); poly(g, [D - 21, 43, D - 24, 35, D - 15, 41], '#7b4a33'); circ(g, D - 22, 50, 4, '#f0d3a8', 3); circ(g, D - 25, 49, 1.4, C.plum); path(g, `M${D - 18} 46 q1.6 1.4 3.2 0`, C.plum, 1.2); path(g, `M${D + 15} 50 q10 3 6 -8`, '#c98a4a', 4); if (Math.sin(t * .8) > .2) text(g, 'z', D - 28 + Math.sin(t) * 2, 30 - (t * 6 % 12), 9, C.plum3);
-    // รถเข็นลูกชิ้น
-    const K = 1062; circ(g, K, 58, 48, SH, 4); box(g, K - 40, 14, 82, 34, C.steel, 3); box(g, K - 40, 14, 82, 7, C.steel2, 2); box(g, K - 36, -12, 74, 26, 'rgba(210,235,240,.65)', 2); for (let i = 0; i < 6; i++) { line(g, [K - 30 + i * 12, 12, K - 30 + i * 12, -8], C.kraft, 1.4); for (let j = 0; j < 3; j++) circ(g, K - 30 + i * 12, 7 - j * 6, 3.2, '#b56a3c'); } line(g, [K - 40, -40, K - 40, 16], C.plum, 2.4); line(g, [K + 42, -40, K + 42, 16], C.plum, 2.4); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? C.milk : C.red; g.beginPath(); g.moveTo(K - 50 + i * 12.8, -52); g.lineTo(K - 37 + i * 12.8, -52); g.lineTo(K - 37 + i * 12.8, -40); g.arc(K - 43.5 + i * 12.8, -40, 6.4, 0, Math.PI); g.fill(); } circ(g, K - 24, 51, 9, C.plum); circ(g, K + 26, 51, 9, C.plum); circ(g, K - 24, 51, 4, C.steel); circ(g, K + 26, 51, 4, C.steel); text(g, 'ลูกชิ้นระเบิดใจ', K, 34, 10, C.red);
+    if (s.soi) corner(g, s.soi, this.calm ? 0 : t); else this.cart();
     // รถวิ่ง
     this.carT -= dt; if (this.carT < 0) { this.carT = 7 + Math.random() * 9; const d = Math.random() < .5 ? 1 : -1; this.cars.push({ x: d > 0 ? -330 : 1300, d, k: Math.random() < .55 ? 0 : 1, v: 120 + Math.random() * 60 }); }
     for (const a of this.cars) { a.x += a.d * a.v * dt; const y = a.d > 0 ? 142 : 98; g.save(); g.translate(a.x, y + Math.sin(t * 22) * .5); g.scale(a.d, 1); if (dark > .3) { g.fillStyle = 'rgba(255,236,170,.28)'; g.beginPath(); g.moveTo(44, -24); g.lineTo(130, -36); g.lineTo(130, 2); g.fill(); } circ(g, 0, 0, 44, SH, 4); if (a.k === 0) { poly(g, [-42, -8, -42, -30, 10, -30, 22, -30, 40, -18, 42, -8], C.pea); box(g, -42, -32, 60, 4, C.gold, 1); line(g, [-40, -32, -40, -62], C.gold, 3); line(g, [14, -32, 20, -62], C.gold, 3); box(g, -48, -68, 76, 7, C.red, 3); person(g, { skin: 2, hair: 8, hc: C.red, top: C.milk, bot: C.plum, acc: 'none' }, 14, -12, { sit: 1, s: .82, noShadow: 1 }); box(g, -42, -22, 62, 12, C.pea, 2); text(g, 'ตุ๊กๆ', -12, -16, 9, C.gold); for (const x of [-28, 32]) { circ(g, x, -5, 8, C.plum); circ(g, x, -5, 3.4, C.steel); } } else { person(g, { skin: 1, hair: 9, hc: '#222', top: C.tea, bot: C.plum, acc: 'none' }, -4, -14, { sit: 1, s: .85, noShadow: 1 }); path(g, 'M-24 -12 Q-20 -23 -6 -20 L4 -8 L12 -28 L18 -26 L20 -10 L10 -4 L-14 -4Z', C.red); for (const x of [-20, 21]) { circ(g, x, -5, 8, C.plum); circ(g, x, -5, 3.4, C.steel); } } g.restore(); }
     this.cars = this.cars.filter(a => a.x > -400 && a.x < 1400);
+  }
+  cart() { // รถเข็นลูกชิ้นของซอยขมชื่น
+    const g = this.g;
+    const K = 1062; circ(g, K, 58, 48, SH, 4); box(g, K - 40, 14, 82, 34, C.steel, 3); box(g, K - 40, 14, 82, 7, C.steel2, 2); box(g, K - 36, -12, 74, 26, 'rgba(210,235,240,.65)', 2); for (let i = 0; i < 6; i++) { line(g, [K - 30 + i * 12, 12, K - 30 + i * 12, -8], C.kraft, 1.4); for (let j = 0; j < 3; j++) circ(g, K - 30 + i * 12, 7 - j * 6, 3.2, '#b56a3c'); } line(g, [K - 40, -40, K - 40, 16], C.plum, 2.4); line(g, [K + 42, -40, K + 42, 16], C.plum, 2.4); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? C.milk : C.red; g.beginPath(); g.moveTo(K - 50 + i * 12.8, -52); g.lineTo(K - 37 + i * 12.8, -52); g.lineTo(K - 37 + i * 12.8, -40); g.arc(K - 43.5 + i * 12.8, -40, 6.4, 0, Math.PI); g.fill(); } circ(g, K - 24, 51, 9, C.plum); circ(g, K + 26, 51, 9, C.plum); circ(g, K - 24, 51, 4, C.steel); circ(g, K + 26, 51, 4, C.steel); text(g, 'ลูกชิ้นระเบิดใจ', K, 34, 10, C.red);
   }
   bubbles(sim, dt, t) {
     const g = this.g, z = this.cam.z, k = Math.max(1, .62 / z);

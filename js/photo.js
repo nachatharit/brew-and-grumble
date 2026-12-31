@@ -1,5 +1,5 @@
 // รูปร้านสำหรับแชร์: ฉากจริงทั้งตึก กับใบออเดอร์ที่มีคำบ่น
-import { PLACE } from './data.js';
+import { placeOf } from './data.js';
 import { DECO } from './deco.js';
 import { C, SH, box, circ, line, poly, text, person, cat } from './art.js';
 
@@ -27,7 +27,7 @@ export function shopCard(view, sim, post) {
   const x = 18, y = H - 186, w = W - 36, h = 154, zig = d => { const p = [x + d, y + d, x + w + d, y + d]; for (let i = 0; i <= 42; i++) p.push(x + w + d - i * w / 42, y + h + d + (i % 2 ? 6 : 0)); return p; };
   poly(g, zig(4), 'rgba(20,10,24,.35)'); poly(g, zig(0), C.milk);
   text(g, s.shop, x + 20, y + 28, 25, C.plum, { a: 'left', max: 370 }); text(g, `★ ${s.stars.toFixed(1)}`, x + w - 20, y + 28, 22, '#a86a00', { a: 'right' });
-  text(g, `${PLACE[s.loc].replace('สาขา', '')} · วันที่ ${N(s.day)} · ${s.floors} ชั้น ${Object.keys(s.rooms).length} ห้อง · ชงแล้ว ${N(s.stats.cups)} แก้ว`, x + 20, y + 53, 13, SOFT, { a: 'left', w: 600, max: w - 40 });
+  text(g, `${placeOf(s).replace('สาขา', '')} · วันที่ ${N(s.day)} · ${s.floors} ชั้น ${Object.keys(s.rooms).length} ห้อง · ชงแล้ว ${N(s.stats.cups)} แก้ว`, x + 20, y + 53, 13, SOFT, { a: 'left', w: 600, max: w - 40 });
   g.setLineDash([5, 5]); line(g, [x + 20, y + 69, x + w - 20, y + 69], C.kraft, 1.6); g.setLineDash([]);
 
   const p = post || { n: 'แมวหน้าร้าน', t: 'ยังไม่มีใครบ่นเลย น่าสงสัยมาก', look: { cat: 1 }, why: 1 }, fx = x + 47, fy = y + 111;
