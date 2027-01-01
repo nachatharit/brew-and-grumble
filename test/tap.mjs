@@ -39,3 +39,5 @@ const x0 = view.cam.x; hit = 'none'; fire('pointerdown', 300, 300); for (let i =
 const dragged = view.cam.x - x0; console.log('ลาก 120px กล้องเลื่อน', Math.round(dragged), 'นับเป็นแตะ:', hit !== 'none');
 if (process.argv.includes('--measure')) process.exit();
 assert(res.every(r => r.pct >= 95), 'แตะลูกค้าไม่ติด'); assert(late.every(r => r.pct >= 85 && r['เปิดห้องผิด %'] <= 3), 'แตะช้านิดเดียวแล้วพลาด'); assert(dragged > 60 && hit === 'none', 'ลากจอไม่ทำงาน'); console.log('ผ่านทุกข้อ');
+// ถือแนวนอน: เปิดมาต้องเห็นตั้งแต่ป้ายร้านถึงทางเท้า ไม่จมใต้แถบบน (48px) หรือเมนูล่าง (54px)
+for (const [w, h] of [[844, 340], [667, 331], [568, 320]]) { Object.assign(cv, { clientWidth: w, clientHeight: h }); view.floors = 1; view.sync(); const { y, z } = view.goal, at = v => (v - y) * z + h / 2; assert(at(-255) >= 48 && at(40) <= h - 54, `แนวนอน ${w}x${h} ป้าย ${at(-255)} ทางเท้า ${at(40)}`); }

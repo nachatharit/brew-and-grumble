@@ -20,12 +20,12 @@ export class View {
     this.bottom = innerWidth < 700 ? 215 : 88; this.resize(); this.home();
     this.input(onTap);
   }
-  resize() { const d = this.dpr = Math.min(devicePixelRatio || 1, 2.5); this.W = this.cv.clientWidth; this.H = this.cv.clientHeight; this.cv.width = this.W * d; this.cv.height = this.H * d; }
+  resize() { const d = this.dpr = Math.min(devicePixelRatio || 1, 2.5); this.W = this.cv.clientWidth; this.H = this.cv.clientHeight; this.cv.width = this.W * d; this.cv.height = this.H * d; this.low = this.W >= 560 && this.H < 480; } // low = มือถือแนวนอน เงื่อนไขเดียวกับใน style.css
   // เช็คทุกเฟรม เพราะ Safari รันเกมก่อน CSS โหลดเสร็จ ขนาดแรกที่วัดได้เลยผิด และไม่มี event resize ตามมา
   sync() { const w = this.W; if (this.cv.clientWidth === w && this.cv.clientHeight === this.H) return; this.resize(); if (w !== this.W) this.home(); } // แถบเบราว์เซอร์มือถือขยับแค่ความสูง ไม่ต้องย้ายกล้อง
-  baseY(z) { return 118 - (this.H / 2 - (this.bottom || 88)) / z; }
-  home() { const z = this.W < 700 ? Math.max(.74, this.W / 500) : Math.max(.6, Math.min(1.3, this.W / 1180, (this.H - 250) / (this.floors * FH + 228))); this.goal = { x: this.W < 700 ? this.W / 2 / z - 38 : BW / 2, y: this.baseY(z), z }; this.wide = false; if (!this.ready) { Object.assign(this.cam, this.goal); this.goal = null; this.ready = 1; } }
-  fit() { if (this.wide) return this.home(); const z = Math.min((this.W - 16) / (BW + 70), (this.H - 260) / (this.floors * FH + 200)); this.goal = { x: BW / 2, y: this.baseY(z), z }; this.wide = true; }
+  baseY(z) { return 118 - (this.H / 2 - (this.low ? 30 : this.bottom || 88)) / z; }
+  home() { const tall = this.W < 700 && !this.low, z = tall ? Math.max(.74, this.W / 500) : Math.max(.6, Math.min(1.3, this.W / 1180, (this.H - (this.low ? 150 : 250)) / (this.floors * FH + 228))); this.goal = { x: tall ? this.W / 2 / z - 38 : this.low ? Math.min(BW / 2, (this.W / 2 - 62) / z) : BW / 2, y: this.baseY(z), z }; this.wide = false; if (!this.ready) { Object.assign(this.cam, this.goal); this.goal = null; this.ready = 1; } }
+  fit() { if (this.wide) return this.home(); const z = Math.min((this.W - (this.low ? 140 : 16)) / (BW + 70), (this.H - (this.low ? 150 : 260)) / (this.floors * FH + 200)); this.goal = { x: BW / 2, y: this.baseY(z), z }; this.wide = true; }
   spot(slot) { // พากล้องไปดูของแต่งที่เพิ่งติด
     if (slot === 'wall' || slot === 'light') { this.wide = false; return this.fit(); } const z = Math.max(this.cam.z, this.W < 700 ? .9 : 1);
     this.goal = { x: { sign: 192, awn: 70, roof: 840, bench: 210, scan: 204 }[slot], y: ['awn', 'bench', 'scan'].includes(slot) ? this.baseY(z) : yOf(this.floors - 1) - GEO.RH + 60, z }; this.wide = false;
@@ -33,7 +33,7 @@ export class View {
   focus(key) { const [f, c] = key.split(',').map(Number), z = Math.max(this.cam.z, this.W < 700 ? .8 : 1); this.goal = { x: roomX(c) + 108, y: Math.min(this.baseY(z), yOf(f) - 40), z }; this.wide = false; }
   clamp() {
     const c = this.cam, z = c.z = Math.max(.24, Math.min(2.4, c.z)), hw = this.W / 2 / z, lo = -190 + hw, hi = BW + 150 - hw; c.x = lo > hi ? BW / 2 : Math.max(lo, Math.min(hi, c.x));
-    const bot = this.baseY(z), top = Math.min(bot, yOf(this.floors - 1) - 290 + (this.H / 2 - 150) / z); c.y = Math.max(top, Math.min(bot, c.y));
+    const bot = this.baseY(z), top = Math.min(bot, yOf(this.floors - 1) - 290 + (this.H / 2 - (this.low ? 60 : 150)) / z); c.y = Math.max(top, Math.min(bot, c.y));
   }
   input(onTap) {
     const P = new Map(); let start, drag = false, slop = 5, d0 = 0, z0 = 1; // slop: นิ้วสั่นได้กี่ px ก่อนนับเป็นลากจอ
