@@ -2,8 +2,9 @@
 let ac, out, mus, timer; export const opt = { sfx: true, music: true };
 const tone = (f, t, d, v = .1, type = 'sine', to, dest = out) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(dest); o.start(t); o.stop(t + d + .02); };
 const noise = (t, d, v, f, q = 1, dest = out) => { const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * d, ac.sampleRate), a = b.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / a.length); n.buffer = b; const l = ac.createBiquadFilter(), g = ac.createGain(); l.type = 'bandpass'; l.frequency.value = f; l.Q.value = q; g.gain.value = v; n.connect(l).connect(g).connect(dest); n.start(t); };
-export function wake() { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = .7; out.connect(ac.destination); mus = ac.createGain(); mus.gain.value = .5; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; mus.connect(lp).connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); music(); }
-export const hush = q => ac && (q ? ac.suspend() : ac.resume());
+export function wake() { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = .7; out.connect(ac.destination); mus = ac.createGain(); mus.gain.value = .5; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; mus.connect(lp).connect(ac.destination); } revive(); music(); }
+export const revive = () => { if (ac && ac.state !== 'running') ac.resume().catch(() => {}); }; // iPhone พักเสียงเองตอนล็อกจอหรือมีสายเข้า ต้องปลุกตอนนิ้วแตะ
+export const hush = q => q ? ac?.suspend() : revive();
 let last = 0;
 export function sfx(k) {
   if (!ac || !opt.sfx) return; const t = ac.currentTime;

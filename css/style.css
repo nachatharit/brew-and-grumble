@@ -2,6 +2,7 @@
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;background:var(--plum);color:var(--plum);font:500 15px/1.5 Anuphan,sans-serif;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+html{touch-action:manipulation}body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}.shot{-webkit-touch-callout:default}
 button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;touch-action:manipulation}button:disabled{cursor:not-allowed}
 :focus-visible{outline:3px solid var(--pea);outline-offset:2px}#sheet:focus{outline:none}
 i{display:inline-flex;font-style:normal}i svg{width:1.35em;height:1.35em;display:block}

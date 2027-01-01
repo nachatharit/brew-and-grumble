@@ -5,7 +5,7 @@ import { Sim, newState, fall, pick } from './sim.js';
 import { View } from './view.js';
 import { UI, hm } from './ui.js';
 import { clearCache } from './art.js';
-import { sfx, wake, hush, opt } from './sound.js';
+import { sfx, wake, hush, opt, revive } from './sound.js';
 
 const $ = q => document.querySelector(q), KEY = 'chongpai.v1';
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -63,7 +63,7 @@ const app = {
 };
 window.game = app;
 app.sim = new Sim(demoState()); app.view = new View($('#world'), (x, y) => app.tap(x, y)); app.ui = new UI(app);
-document.fonts?.ready.then(clearCache); document.fonts?.load('700 20px Kodchasan', 'กา').then(clearCache).catch(() => {});
+document.fonts?.addEventListener('loadingdone', clearCache); // ฟอนต์มาช้ากว่าภาพแรก ต้องวาดป้ายใหม่
 
 const saved = load(KEY); $('#shop').value = pick(SHOP_NAMES);
 if (saved?.v === 1) { const c = $('#cont'); c.hidden = false; c.textContent = `เล่นต่อ: ${saved.shop}\n${saved.soi ? `${SOIS[saved.soi]?.n} ` : saved.loc === 'beach' ? 'สาขาหาด ' : ''}วันที่ ${saved.day}${saved.run && !saved.run.night ? ` เวลา ${hm(saved.clock)} น.` : ''}`; c.className = 'big'; $('#go').className = 'ghost'; $('#go').textContent = 'เปิดร้านใหม่'; $('#start').insertBefore(c, $('#start').firstChild); c.onclick = () => { wake(); sfx('bell'); app.start(saved); }; }
@@ -75,12 +75,12 @@ const toggle = () => { app.paused = !app.paused; app.ui.controls(); sfx('tap'); 
 $('#pause').onclick = toggle; $('#speed').onclick = () => { app.speed = { 1: 2, 2: 4, 4: 1 }[app.speed]; app.paused = false; app.ui.controls(); sfx('tap'); }; $('#fit').onclick = () => { app.view.fit(); sfx('tap'); };
 addEventListener('keydown', e => { if (e.code === 'Space' && app.playing && !app.ui.busy && !['BUTTON', 'INPUT'].includes(e.target.tagName)) { e.preventDefault(); toggle(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) app.save(); hush(document.hidden); });
-addEventListener('pagehide', () => app.save()); setInterval(() => app.save(), 10000);
+addEventListener('pagehide', () => app.save()); addEventListener('touchend', revive); setInterval(() => app.save(), 10000);
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (!app.playing || (!app.paused && !app.ui.busy)) { const sp = app.playing ? app.speed : 1; let left = dt * sp; while (left > 0 && !app.ui.busy) { app.sim.tick(Math.min(left, .06)); left -= .06; app.flush(); } }
-  app.view.draw(app.sim, dt); if (app.playing) app.ui.hud(); requestAnimationFrame(frame);
+  app.view.sync(); app.view.draw(app.sim, dt); if (app.playing) app.ui.hud(); requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 const on = {}, W = 375, H = 812;
 Object.assign(globalThis, { innerWidth: W, innerHeight: H, devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) });
-const cv = { clientWidth: W, clientHeight: H, getContext: () => ({}), setPointerCapture() {}, addEventListener: (t, f) => { on[t] = f; } };
+const cv = { clientWidth: 300, clientHeight: 150, getContext: () => ({}), setPointerCapture() {}, addEventListener: (t, f) => { on[t] = f; } };
 const { View } = await import('../js/view.js'), { Sim, newState, setRng } = await import('../js/sim.js');
 let seed = 11; const rng = () => (seed = seed * 16807 % 2147483647) / 2147483647; setRng(rng);
 
 let hit; const view = new View(cv, (x, y) => { hit = view.hit(sim, x, y); });
 let sim = new Sim(newState('เทส'));
+// Safari สร้างฉากก่อน CSS มา ได้ขนาด 300x150 แล้วค่อยเป็นขนาดจริง ต้องวัดใหม่เองก่อนนิ้วแตะ
+Object.assign(cv, { clientWidth: W, clientHeight: H }); view.sync(); assert.deepEqual([view.W, view.H, cv.width, cv.height], [W, H, W * 2, H * 2], 'ขนาดฉากค้างจากก่อน CSS โหลด');
 const fire = (type, x, y, id = 1) => on[type]?.({ type, clientX: x, clientY: y, pointerId: id, pointerType: 'touch', isPrimary: id === 1, preventDefault() {} });
 const toScreen = (x, y) => [(x - view.cam.x) * view.cam.z + W / 2, (y - view.cam.y) * view.cam.z + H / 2];
 const WAITING = ['in', 'queue', 'wait'];
